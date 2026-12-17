@@ -75,6 +75,18 @@ class Voice(_Strict):
     barge_in_ms: int
 
 
+class Wake(_Strict):
+    engine: str
+    model_path: str
+    fallback_model: str
+    threshold: float
+    threshold_while_speaking: float
+    vad_threshold: float
+    refractory_s: float
+    command_wait_s: float
+    porcupine_keyword_path: str
+
+
 class Safety(_Strict):
     kill_hotkey: str
     deny_processes: list[str]
@@ -88,6 +100,7 @@ class Settings(_Strict):
     monitor: Monitor
     agent: Agent
     voice: Voice
+    wake: Wake
     safety: Safety
 
 

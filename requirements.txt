@@ -28,3 +28,6 @@ pynput>=1.7.6
 # Phase 6 (tray, kill switch). PyInstaller is installed by scripts/build.ps1.
 pystray>=0.19
 pillow>=10.0
+# Phase 7 (wake word "Hey Veda"). On Windows openWakeWord uses onnxruntime (comes with piper-tts).
+openwakeword>=0.6
+# Optional backup engine, only if [wake] engine = "porcupine":  pip install pvporcupine>=3.0

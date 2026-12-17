@@ -28,6 +28,7 @@ class Tray:
         self.control, self.quit_ = control, quit_
         self.status_port, self.kill_hotkey = status_port, kill_hotkey
         self.paused = False
+        self.wake_on = True
         self.icon = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run_logged, name="tray", daemon=True)
@@ -41,10 +42,16 @@ class Tray:
         self.control("ctl.pause_watch" if self.paused else "ctl.resume_watch")
         self._set("paused" if self.paused else "idle")
 
+    def _toggle_wake(self, *_: object) -> None:
+        self.wake_on = not self.wake_on
+        self.control("ctl.wake_on" if self.wake_on else "ctl.wake_off")
+        self._set("paused" if self.paused else "idle")
+
     def _set(self, state: str) -> None:
         if self.icon is not None:
             self.icon.icon = icon_image(state)
-            self.icon.title = f"Desktop copilot: {state}"
+            hint = ' (say "Hey Veda")' if self.wake_on and state == "idle" else ""
+            self.icon.title = f"Veda: {state}{hint}"
 
     def _status_loop(self) -> None:
         s = bus.sub(self.status_port, ("out.status",))
@@ -84,9 +91,10 @@ class Tray:
         menu = pystray.Menu(
             pystray.MenuItem("Stop what it's doing", lambda *_: self.kill()),
             pystray.MenuItem(lambda _: "Resume watching" if self.paused else "Pause watching", self._toggle_pause),
+            pystray.MenuItem("Wake word \"Hey Veda\"", self._toggle_wake, checked=lambda _: self.wake_on),
             pystray.MenuItem("Quit", lambda *_: self.quit_()),  # the supervisor then calls stop()
         )
-        self.icon = pystray.Icon("desktop-copilot", icon_image("idle"), "Desktop copilot: idle", menu)
+        self.icon = pystray.Icon("veda", icon_image("idle"), 'Veda: idle (say "Hey Veda")', menu)
         try:
             self.icon.run()
         finally:

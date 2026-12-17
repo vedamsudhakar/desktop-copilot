@@ -39,3 +39,25 @@ def _has_cuda() -> bool:
         return ctranslate2.get_cuda_device_count() > 0
     except Exception:
         return False
+
+
+# Step 7.3: what Whisper may write for the wake phrase (and the stand-in model's phrase).
+WAKE_PHRASES = ("hey veda", "hey vida", "hey vader", "hey veta", "hey weda", "hey vedha", "hey vadda", "a veda",
+                "ok veda", "okay veda", "hi veda", "hey jarvis")
+WAKE_TAILS = ("veda", "vida", "vedha", "jarvis")
+
+
+def strip_wake(text: str) -> str:
+    """Remove a leading wake phrase ("Hey Veda, open Paint" -> "open Paint"). Returns "" if nothing else was said."""
+    from rapidfuzz import fuzz
+
+    words = text.split()
+    norm = [w.strip(",.!?;:").casefold() for w in words]
+    for n in (3, 2):
+        if len(norm) >= n:
+            head = " ".join(norm[:n])
+            if any(fuzz.ratio(head, p) >= 85 for p in WAKE_PHRASES):
+                return clean(" ".join(words[n:]).lstrip(",.!?;: "))
+    if norm and any(fuzz.ratio(norm[0], t) >= 85 for t in WAKE_TAILS):
+        return clean(" ".join(words[1:]).lstrip(",.!?;: "))
+    return text

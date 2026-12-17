@@ -32,9 +32,10 @@ python -m copilot cli        # in a second terminal: type commands instead of sp
 
 | Key | Does |
 | --- | --- |
+| "Hey Veda" | start listening; say the command in the same breath or after the tone. Until you train your own model (Step 7.4 in docs/PLAN.md), say **"Hey Jarvis"** instead |
 | Ctrl+Alt+Space | start listening (press again to cancel) |
 | Ctrl+Alt+Esc | stop whatever it is doing |
-| Tray icon | colour shows idle / thinking / acting; menu: Stop, Pause watching, Quit |
+| Tray icon | colour shows idle / thinking / acting; menu: Stop, Pause watching, Wake word on/off, Quit |
 
 Use headphones: the copilot can hear itself on speakers (no echo cancelling yet). Logs are in `logs\*.jsonl`.
 
@@ -49,6 +50,13 @@ Use headphones: the copilot can hear itself on speakers (no echo cancelling yet)
 7. The failure drills in `docs/notes/drills.md`.
 
 When something fails, open Claude Code in this folder and say, for example: `Read docs/PLAN.md and CLAUDE.md. Step 2.2's GUI test fails with <error>. Fix it, run the test again, and report.`
+
+## Wake word "Hey Veda"
+
+1. Out of the box the stand-in model listens for "Hey Jarvis" (downloaded once, about 4 MB). The voice log says which model is loaded.
+2. Train your own: open openWakeWord's training notebook in Google Colab, target phrase `hey veda`, and save the result as `data\wake\hey_veda.onnx`. Restart the copilot.
+3. Measure it (copilot stopped): `python tools\wake_test.py --record 20`, then `python tools\wake_test.py --idle 60`. Adjust `[wake] threshold` in `config.toml`; `--replay` re-scores saved clips at several thresholds.
+4. Turn it off any time from the tray menu, or set `[wake] engine = "off"`.
 
 ## Settings
 

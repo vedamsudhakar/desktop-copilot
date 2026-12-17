@@ -422,6 +422,33 @@ desktop-copilot/
 - [ ] **6.5 Soak test.** Run the copilot through a normal 8-hour working day. Done when: zero crashes in the logs, memory of each process grows less than 100 MB, no handle leak in Task Manager.
 - [ ] **6.6 Package and auto-start.** PyInstaller one-folder build `dist/copilot/`; a Task Scheduler entry starts the supervisor at log-on (not as admin); README covers install, settings, hotkeys and uninstall. Done when: the app starts on a clean user account from the README alone.
 
+### Phase 7 — Wake word “Hey Veda”
+
+The assistant is renamed Veda and starts listening when you say “Hey Veda”, with Ctrl+Alt+Space kept as a backup. Detection runs on your PC only: audio before the wake word is never saved or sent anywhere.
+
+| Topic | Decision |
+| --- | --- |
+| Engine | [openWakeWord](https://github.com/dscripka/openWakeWord): free, open source, offline, ONNX on Windows |
+| Model | A custom `hey_veda.onnx`, trained once with openWakeWord’s Google Colab notebook (under 1 hour, synthetic voices). Until it exists, the built-in `hey_jarvis` model stands in so the code can be built and tested |
+| Backup engine | [Picovoice Porcupine](https://picovoice.ai/docs/quick-start/porcupine-python/) custom keyword (`.ppn` from Picovoice Console, needs an AccessKey; check the Free plan terms first). Chosen by one config value |
+| Audio | The existing mic stream (16 kHz). Frames are collected into 80 ms chunks of 16-bit PCM for the detector |
+| Trigger | Score ≥ `[wake] threshold` (start 0.5) and Silero VAD ≥ `[wake] vad_threshold` (0.5); then ignore new detections for 2 s |
+| One breath | “Hey Veda, open Paint” works without a pause: listening starts right after the wake word, and “hey veda” is removed from the transcript |
+| Pause | “Hey Veda” … (pause) … “open Paint” also works: a tone plays, and it waits up to 5 s for the command |
+| While Veda talks | “Hey Veda” interrupts it (stop speaking, cancel the turn). The threshold rises to 0.7 during playback so its own voice doesn’t trigger it |
+| Privacy | Tray menu “Wake word on/off”; the tray icon shows when it is listening for the wake word |
+| Targets | ≥ 9 of 10 wake-ups at 1 m in a normal voice; ≤ 1 false wake per hour with a video playing; voice process idle CPU < 5% |
+
+- [ ] **7.1 Wake detector interface.** `copilot/voice/wake.py`: `WakeDetector` with `feed(pcm16: np.ndarray) -> float` (score) and `reset()`; `OpenWakeWordDetector(model_path, threshold, vad_threshold)` using `openwakeword.Model(wakeword_models=[path], vad_threshold=...)`; `PorcupineDetector(keyword_path, access_key)` using `pvporcupine.create(access_key=..., keyword_paths=[...])`; `make_detector(cfg)` picks by `[wake] engine = "openwakeword" | "porcupine" | "off"`. Add `[wake]` to `config.toml` and `copilot/config.py`: `engine`, `model_path` (default `data/wake/hey_veda.onnx`, falls back to `hey_jarvis` if missing, with a log warning), `threshold`, `threshold_while_speaking`, `vad_threshold`, `refractory_s`, `command_wait_s`, `porcupine_keyword_path`; the Porcupine key comes from the `PICOVOICE_ACCESS_KEY` environment variable, never from the config file. Add `openwakeword>=0.6` to requirements; `pvporcupine` stays optional. Test: unit tests with a fake detector for chunking (512-sample frames in, 1280-sample chunks out), threshold and refractory period. Done when: `pytest tests/unit` passes and `python -c "from copilot.voice.wake import make_detector"` works on Windows.
+- [ ] **7.2 Wire it into the voice loop.** In `VoiceLoop.step`: while idle and not speaking, convert each frame to int16, feed the detector; on a hit, play the start tone, set state to listening **without** pre-roll, and use `command_wait_s` (5 s) as the no-speech timeout. While speaking, use `threshold_while_speaking`; a hit acts as barge-in (same as the existing path). Skip the detector entirely while listening. Test: unit tests with fake detector scores for: hit → listening; hit during playback → cut speech + `cmd.cancel`; no hit for 2 s after a hit. Done when: with the stand-in model, “Hey Jarvis, open Notepad” works 9 of 10 times.
+- [ ] **7.3 Clean the transcript.** `copilot/voice/stt.py` gets `strip_wake(text) -> str`: removes a leading wake phrase and close mishearings (“hey veda”, “hey vida”, “hey vader”, “hey veta”, “a veda”, “hey jarvis”), fuzzy match ≥ 80, plus trailing commas. If nothing is left, keep listening for the command instead of sending an empty one. Test: unit tests for each variant and for “Hey Veda” alone. Done when: tests pass.
+- [ ] **7.4 Train “hey veda” (by you, about 1 hour).** Open openWakeWord’s training notebook in Google Colab, set the target phrase to `hey veda` (add `hey vay da` as a spelling hint if early tests miss), run it, and download the `.onnx` file to `data/wake/hey_veda.onnx` on your PC. Done when: the file is in place and the voice log says it loaded `hey_veda`.
+- [ ] **7.5 Measure it.** `tools/wake_test.py`: (a) `--record 20` records 20 clips of you saying “Hey Veda” into `data/wake/tests/` and reports how many were detected; (b) `--idle 60` listens for 60 minutes while you play a YouTube video or work normally and counts false wakes. Tune `threshold` in `config.toml` from the results. Done when: ≥ 18 of 20 detected and ≤ 1 false wake in the hour.
+- [ ] **7.6 Name and tray.** The system prompt starts “You are Veda, a voice assistant on the user’s Windows PC”; the tray title becomes “Veda: idle / listening / thinking / acting”; tray menu gains “Wake word on/off”. New control messages `ctl.wake_on` and `ctl.wake_off` (add to `CTL_TYPES` in `schemas.py`; the voice process obeys them). Done when: turning the wake word off in the tray stops wake-ups, and the hotkey still works.
+- [ ] **7.7 Everyday check.** Use it for a normal working session. Done when: 18 of 20 real commands that start with “Hey Veda” do the right thing, and voice process idle CPU stays under 5% in Task Manager.
+
+If the custom openWakeWord model can’t reach the targets after two rounds of training, switch `[wake] engine` to `porcupine` with a “Hey Veda” keyword from Picovoice Console and repeat 7.5.
+
 ### Claude subscription vs API key
 
 Your Claude subscription covers the copilot only while it runs through your own Claude Code sign-in on your own PC (Steps 3.6 to 6.3). Each turn counts toward your plan’s usage limits, and Claude Code’s agent loop adds some delay per turn. Anthropic does not let third-party products use claude.ai sign-in, so before you give the app to anyone else, switch to the API brain (Step 6.4) with a key from the [Claude Console](https://platform.claude.com), billed separately by usage. Do not run Claude Code with `--bare` for the subscription path: bare mode ignores your sign-in and needs an API key.
@@ -475,3 +502,4 @@ Written Dec 17, 2026 with the first full implementation. These refine the Build 
 | Supervisor (1.3) | Children are in a Windows job and end with the supervisor, even if it is killed; voice sends heartbeats while its models load | Orphans kept the ports and broke the next start; voice was restarted in a loop while loading |
 | Config | `[agent] api_model`, `api_fast_model` added | The API brain needs full model ids |
 | Piper | Imports `piper_tts` (new name) or `piper` | piper-tts 1.9 renamed the package |
+| Wake word (Phase 7) | `copilot/voice/wake.py` (Chunker, WakeGate, openWakeWord/Porcupine detectors), wired into `VoiceLoop`; `strip_wake` in `stt.py`; `[wake]` in config; `ctl.wake_on` / `ctl.wake_off`; tray toggle; `tools/wake_test.py` | openWakeWord is told `inference_framework="onnx"`: its default (tflite) is not available on Windows |

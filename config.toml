@@ -58,6 +58,17 @@ stt_compute_type = "int8"
 tts_voice = "en_US-lessac-medium"
 barge_in_ms = 300              # talk this long over the copilot to interrupt it
 
+[wake]                          # Phase 7: "Hey Veda". The talk hotkey always works too.
+engine = "openwakeword"         # "openwakeword" | "porcupine" | "off"
+model_path = "data/wake/hey_veda.onnx"   # your trained model (Step 7.4)
+fallback_model = "hey_jarvis"   # stand-in used until model_path exists: say "Hey Jarvis"
+threshold = 0.5                 # raise if it wakes by mistake, lower if it misses you (tools/wake_test.py)
+threshold_while_speaking = 0.7  # stricter while Veda talks, so its own voice doesn't wake it
+vad_threshold = 0.5             # only count a wake-up when Silero hears a voice
+refractory_s = 2.0              # ignore new wake-ups for this long after one
+command_wait_s = 5.0            # after "Hey Veda", wait this long for the command
+porcupine_keyword_path = "data/wake/hey_veda_windows.ppn"   # engine = "porcupine"; key in PICOVOICE_ACCESS_KEY
+
 [safety]
 kill_hotkey = "<ctrl>+<alt>+<esc>"
 deny_processes = []            # e.g. ["KeePass.exe", "1Password.exe"]

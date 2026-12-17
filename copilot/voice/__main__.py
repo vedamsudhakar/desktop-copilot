@@ -23,6 +23,7 @@ def main() -> None:
     from copilot.voice.stt import Stt
     from copilot.voice.tts import Player, Tts
     from copilot.voice.vad import SileroVad
+    from copilot.voice.wake import make_detector
 
     # Beat before loading: the models can take longer than the supervisor's heartbeat limit.
     hb = bus.Heartbeat("voice", settings.ports.heartbeat_pull, settings.supervisor.heartbeat_interval_s).start()
@@ -30,6 +31,7 @@ def main() -> None:
     stt = Stt(V.stt_model, V.stt_device, V.stt_compute_type)
     tts = Tts(V.tts_voice, ROOT / "data" / "voices")
     vad = SileroVad(V.sample_rate)
+    wake = make_detector(settings.wake, ROOT, log)   # None if off or not loadable: the hotkey still works
     mic = Mic(V.sample_rate, V.frame_ms, V.preroll_s).start()
     player = Player(tts.sr).start()
     push = bus.push(settings.ports.agent_pull)
@@ -51,7 +53,7 @@ def main() -> None:
             pass
 
     loop = VoiceLoop(mic=mic, vad_prob=vad.prob, vad_reset=vad.reset, transcribe=stt.transcribe, synth=tts.synth,
-                     player=player, send=send, cfg=V, log=log, beep=beep)
+                     player=player, send=send, cfg=V, log=log, beep=beep, wake=wake, wake_cfg=settings.wake)
 
     def speech_listener() -> None:
         s = bus.sub(settings.ports.agent_pub, ("out.speak",))
@@ -62,15 +64,18 @@ def main() -> None:
             except (bus.BusTimeout, bus.BadMessage):
                 pass
             try:
-                if bus.recv(ctl, 0).type == "ctl.stop_all":
+                t = bus.recv(ctl, 0).type
+                if t == "ctl.stop_all":
                     loop.cut_speech()
+                elif t in ("ctl.wake_on", "ctl.wake_off"):
+                    loop.set_wake(t == "ctl.wake_on")
             except (bus.BusTimeout, bus.BadMessage):
                 pass
 
     threading.Thread(target=speech_listener, name="speech-in", daemon=True).start()
     threading.Thread(target=loop.synth_worker, name="synth", daemon=True).start()
     keys = Hotkeys({V.talk_hotkey: loop.hotkey}).start()
-    log.info("voice up", extra={"data": {"hotkey": V.talk_hotkey}})
+    log.info("voice up", extra={"data": {"hotkey": V.talk_hotkey, "wake_word": wake.name if wake else None}})
     try:
         loop.run()
     except KeyboardInterrupt:

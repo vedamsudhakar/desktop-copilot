@@ -14,7 +14,7 @@ EVENT_TYPES = frozenset({
 })
 CMD_TYPES = frozenset({"cmd.user_text", "cmd.cancel"})
 OUT_TYPES = frozenset({"out.speak", "out.status"})
-CTL_TYPES = frozenset({"ctl.stop_all", "ctl.pause_watch", "ctl.resume_watch"})
+CTL_TYPES = frozenset({"ctl.stop_all", "ctl.pause_watch", "ctl.resume_watch", "ctl.wake_on", "ctl.wake_off"})
 TOOL_NAMES = frozenset({
     "get_screen_state", "find_elements", "launch_app", "focus_window", "click", "set_text",
     "type_text", "press_keys", "scroll", "draw", "look", "read_text", "wait_for",

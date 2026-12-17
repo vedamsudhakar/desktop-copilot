@@ -17,3 +17,5 @@
 - NOTHING has run on Windows yet. Work now = verify on Windows in README order ("Check it on Windows"),
   fix what breaks, and tick steps in docs/PLAN.md only when their Done-when check passes on Windows.
 - Changes from the original spec are listed in docs/PLAN.md, section "Implementation notes".
+- Phase 7 (wake word "Hey Veda", Dec 17 2026): steps 7.1-7.3, 7.5 tool and 7.6 have code and unit tests.
+  Step 7.4 (training hey_veda.onnx in Colab) is for the user; until then the stand-in "Hey Jarvis" is used.
