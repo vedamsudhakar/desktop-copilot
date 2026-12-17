@@ -30,6 +30,7 @@ class Tray:
         self.paused = False
         self.icon = None
         self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run_logged, name="tray", daemon=True)
 
     def kill(self) -> None:
         log.warning("kill switch pressed")
@@ -56,8 +57,23 @@ class Tray:
                 self._set(m.data.get("state", "idle"))
         s.close()
 
-    def run(self) -> None:
-        """Blocks until Quit. Call from the main thread."""
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        """Remove the icon and end the tray thread."""
+        self._stop.set()
+        if self.icon is not None:
+            self.icon.stop()
+        self._thread.join(3)
+
+    def _run_logged(self) -> None:
+        try:
+            self._run()
+        except Exception:
+            log.exception("tray failed; the copilot keeps running without it")
+
+    def _run(self) -> None:
         import pystray
         from pynput import keyboard
 
@@ -65,15 +81,10 @@ class Tray:
         keys.start()
         threading.Thread(target=self._status_loop, name="tray-status", daemon=True).start()
 
-        def on_quit(icon: object, _: object) -> None:
-            self._stop.set()
-            self.quit_()
-            self.icon.stop()
-
         menu = pystray.Menu(
             pystray.MenuItem("Stop what it's doing", lambda *_: self.kill()),
             pystray.MenuItem(lambda _: "Resume watching" if self.paused else "Pause watching", self._toggle_pause),
-            pystray.MenuItem("Quit", on_quit),
+            pystray.MenuItem("Quit", lambda *_: self.quit_()),  # the supervisor then calls stop()
         )
         self.icon = pystray.Icon("desktop-copilot", icon_image("idle"), "Desktop copilot: idle", menu)
         try:

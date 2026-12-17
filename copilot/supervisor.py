@@ -182,17 +182,16 @@ def main() -> None:
         return
     from copilot.tray import Tray
 
-    loop = threading.Thread(target=sup.run, name="supervisor-loop")
-    loop.start()
-
     def quit_() -> None:
         sup.running = False
 
+    # The supervisor keeps the main thread: Python delivers Ctrl+C only there, and the tray's message loop blocks it.
+    tray = Tray(sup.control, quit_, settings.ports.agent_pub, settings.safety.kill_hotkey)
+    tray.start()
     try:
-        Tray(sup.control, quit_, settings.ports.agent_pub, settings.safety.kill_hotkey).run()
-    except KeyboardInterrupt:
-        quit_()
-    loop.join(15)
+        sup.run()
+    finally:
+        tray.stop()
 
 
 if __name__ == "__main__":
