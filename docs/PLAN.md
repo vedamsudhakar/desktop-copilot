@@ -470,5 +470,8 @@ Written Dec 17, 2026 with the first full implementation. These refine the Build 
 | Watches | Also checked inside background windows every 2 s while a watch is active | "Tell me when the download finishes" while you work in another app |
 | Safety | A "yes" to the model's own `confirm` lets the next risky action through once (30 s) | No double questions |
 | Mouse | Drawing stops if you move the mouse during a drag | Hands on the mouse means you are taking over |
+| Typing (3.1) | Standard edit boxes get text with `EM_REPLACESEL`; other controls get `KEYEVENTF_UNICODE` at 5 ms as specified | Windows 11 Notepad garbles Unicode key events whenever it is busy, at any speed |
+| UIA reads (2.2) | One cached call per element fetches all its children's properties | Property-by-property reads of Notepad took about as long as the 1.5 s limit, which cut off the menu bar |
+| Supervisor (1.3) | Children are in a Windows job and end with the supervisor, even if it is killed; voice sends heartbeats while its models load | Orphans kept the ports and broke the next start; voice was restarted in a loop while loading |
 | Config | `[agent] api_model`, `api_fast_model` added | The API brain needs full model ids |
 | Piper | Imports `piper_tts` (new name) or `piper` | piper-tts 1.9 renamed the package |

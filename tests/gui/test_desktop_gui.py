@@ -35,31 +35,33 @@ def test_uia_reader_finds_notepad_parts(notepad):
 
     with auto.UIAutomationInitializerInThread():
         t0 = time.perf_counter()
-        nodes, _ = read_window(notepad)
+        nodes, complete = read_window(notepad)
         ms = (time.perf_counter() - t0) * 1000
     types = {n.control_type for n in nodes}
     names = {n.name for n in nodes}
     assert "Document" in types or "Edit" in types
     assert "File" in names
-    assert ms < 1500
+    assert complete and ms < 1500
 
 
-def test_type_unicode_into_notepad(notepad):
+@pytest.mark.parametrize("text", [
+    "hello తెలుగు",
+    "abcdefghi తెలుగు xyz 😀",  # Notepad pauses after an unknown word, which used to garble what followed
+    ("hello తెలుగు quick brown fox 123, " * 3).strip(),
+    "first line\nsecond line",
+])
+def test_type_unicode_into_notepad(notepad, text):
     import uiautomation as auto
     from copilot.desktop.actions import input as inp
     from copilot.desktop.uia_reader import read_window
 
-    text = "hello తెలుగు"
     inp.type_unicode(text)
     time.sleep(0.3)
     with auto.UIAutomationInitializerInThread():
         nodes, _ = read_window(notepad)
         doc = [n for n in nodes if n.control_type in ("Document", "Edit")][0]
-        try:
-            value = doc.control.GetValuePattern().Value
-        except Exception:
-            value = doc.control.GetTextPattern().DocumentRange.GetText(-1)
-    assert text in value
+        value = doc.control.GetPattern(auto.PatternId.TextPattern).DocumentRange.GetText(-1)
+    assert value.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n") == text
 
 
 def test_click_file_menu_by_name(notepad):

@@ -63,7 +63,17 @@ if sys.platform == "win32":
     class INPUT(ctypes.Structure):
         _fields_ = [("type", wt.DWORD), ("u", _U)]
 
+    class GUITHREADINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wt.DWORD), ("flags", wt.DWORD), ("hwndActive", wt.HWND), ("hwndFocus", wt.HWND),
+                    ("hwndCapture", wt.HWND), ("hwndMenuOwner", wt.HWND), ("hwndMoveSize", wt.HWND),
+                    ("hwndCaret", wt.HWND), ("rcCaret", wt.RECT)]
+
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _user32.GetGUIThreadInfo.argtypes = [wt.DWORD, ctypes.POINTER(GUITHREADINFO)]
+    _user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+    _user32.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
+    _user32.SendMessageTimeoutW.argtypes = [wt.HWND, wt.UINT, ctypes.c_size_t, ctypes.c_size_t, wt.UINT, wt.UINT,
+                                            ctypes.c_void_p]
     _user32.SendInput.argtypes = [wt.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
     _user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
 
@@ -116,9 +126,49 @@ def utf16_units(text: str) -> list[int]:
     return [int.from_bytes(data[i:i + 2], "little") for i in range(0, len(data), 2)]
 
 
+_EDIT_STYLE_MULTILINE, _EDIT_STYLE_PASSWORD, _EDIT_STYLE_READONLY = 0x0004, 0x0020, 0x0800
+
+
+def takes_direct_text(class_name: str, style: int, text: str) -> bool:
+    """Can text be inserted with EM_REPLACESEL? Only in standard edit boxes the user could type this text into."""
+    if not class_name.casefold().startswith(("edit", "richedit")):
+        return False
+    if style & (_EDIT_STYLE_PASSWORD | _EDIT_STYLE_READONLY):
+        return False
+    return "\n" not in text or bool(style & _EDIT_STYLE_MULTILINE)  # Enter in a one-line box presses a button
+
+
+def _focused_edit(text: str) -> int:
+    """Window handle of the focused standard edit box, or 0 when key events should be used."""
+    info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+    if not _user32.GetGUIThreadInfo(0, ctypes.byref(info)) or not info.hwndFocus:
+        return 0
+    name = ctypes.create_unicode_buffer(256)
+    _user32.GetClassNameW(info.hwndFocus, name, 256)
+    style = _user32.GetWindowLongW(info.hwndFocus, -16)  # GWL_STYLE
+    return int(info.hwndFocus) if takes_direct_text(name.value, style, text) else 0
+
+
+def _insert(hwnd: int, text: str) -> None:
+    EM_REPLACESEL, SMTO_ABORTIFHUNG = 0x00C2, 0x0002
+    buf = ctypes.create_unicode_buffer(text.replace("\n", "\r\n"))
+    if not _user32.SendMessageTimeoutW(hwnd, EM_REPLACESEL, 1, ctypes.addressof(buf), SMTO_ABORTIFHUNG, 3000, None):
+        raise OSError(f"the text box did not accept text (error {ctypes.get_last_error()}); is the app frozen or admin?")
+
+
 def type_unicode(text: str, delay_s: float = 0.005, should_stop: "callable | None" = None) -> None:
-    """Type any text (any language, emoji) as Unicode key events. Newlines become Enter."""
+    """Type any text (any language, emoji) at the cursor. Newlines become Enter.
+
+    Standard edit boxes get the text in one synchronous message: Windows 11 Notepad loses and repeats characters
+    sent as key events whenever it is busy, at any typing speed. Everything else gets Unicode key events.
+    """
     _need_windows()
+    edit = _focused_edit(text)
+    if edit:
+        if should_stop and should_stop():
+            raise InterruptedError("stopped")
+        _insert(edit, text)
+        return
     for ch in text:
         if should_stop and should_stop():
             raise InterruptedError("stopped")

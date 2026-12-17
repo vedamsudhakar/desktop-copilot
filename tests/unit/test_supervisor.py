@@ -1,7 +1,10 @@
 import socket
+import subprocess
 import sys
 import time
 from pathlib import Path
+
+import pytest
 
 from copilot import config
 from copilot.supervisor import Child, Supervisor
@@ -69,3 +72,37 @@ def test_healthy_child_kept(tmp_path: Path) -> None:
         assert good.restarts == 0
     finally:
         sup.shutdown()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows job objects")
+def test_children_die_with_killed_supervisor(tmp_path: Path) -> None:
+    import win32api
+    import win32event
+
+    make_cfg(tmp_path)
+    toml = tmp_path / "c.toml"  # this child sends no heartbeat, so allow plenty of time before a restart
+    toml.write_text(toml.read_text(encoding="utf-8").replace("heartbeat_interval_s = 0.2", "heartbeat_interval_s = 20"),
+                    encoding="utf-8")
+    pid_file = tmp_path / "child.pid"
+    child = f"import os, pathlib, time; pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid())); time.sleep(60)"
+    code = (
+        f"import sys; sys.path.insert(0, {str(config.ROOT)!r})\n"
+        "import pathlib\n"
+        "from copilot import config\n"
+        "from copilot.supervisor import Child, Supervisor\n"
+        f"cfg = config.load(pathlib.Path({str(toml)!r}))\n"
+        f"Supervisor([Child('c', [sys.executable, '-c', {child!r}])], cfg).run()\n"
+    )
+    sup = subprocess.Popen([sys.executable, "-c", code])
+    handle = None
+    try:
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not (pid_file.exists() and pid_file.read_text()):
+            time.sleep(0.05)
+        handle = win32api.OpenProcess(0x100000 | 0x0001, False, int(pid_file.read_text()))  # SYNCHRONIZE | TERMINATE
+        sup.kill()
+        assert win32event.WaitForSingleObject(handle, 5000) == win32event.WAIT_OBJECT_0
+    finally:
+        sup.kill()
+        if handle and win32event.WaitForSingleObject(handle, 0) != win32event.WAIT_OBJECT_0:
+            win32api.TerminateProcess(handle, 1)

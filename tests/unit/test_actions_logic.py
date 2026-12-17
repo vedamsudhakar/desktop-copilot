@@ -58,3 +58,13 @@ def test_verify_wait_for():
     assert ok
     ok, waited = verify.wait_for(Condition(text_contains="x"), lambda c: False, 0.1, every_s=0.02)
     assert not ok and waited >= 0.1
+
+
+def test_takes_direct_text():
+    from copilot.desktop.actions.input import takes_direct_text as ok
+
+    assert ok("RichEditD2DPT", 0x0004, "two\nlines") and ok("Edit", 0, "file name")
+    assert not ok("Edit", 0, "one\ntwo")            # Enter in a one-line box presses the dialog button
+    assert not ok("Edit", 0x0020, "x")              # password
+    assert not ok("Edit", 0x0804, "x")              # read-only
+    assert not ok("Chrome_RenderWidgetHostHWND", 0x0004, "x")

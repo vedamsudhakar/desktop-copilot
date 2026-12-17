@@ -24,6 +24,8 @@ def main() -> None:
     from copilot.voice.tts import Player, Tts
     from copilot.voice.vad import SileroVad
 
+    # Beat before loading: the models can take longer than the supervisor's heartbeat limit.
+    hb = bus.Heartbeat("voice", settings.ports.heartbeat_pull, settings.supervisor.heartbeat_interval_s).start()
     log.info("loading models")
     stt = Stt(V.stt_model, V.stt_device, V.stt_compute_type)
     tts = Tts(V.tts_voice, ROOT / "data" / "voices")
@@ -65,7 +67,6 @@ def main() -> None:
             except (bus.BusTimeout, bus.BadMessage):
                 pass
 
-    hb = bus.Heartbeat("voice", settings.ports.heartbeat_pull, settings.supervisor.heartbeat_interval_s).start()
     threading.Thread(target=speech_listener, name="speech-in", daemon=True).start()
     threading.Thread(target=loop.synth_worker, name="synth", daemon=True).start()
     keys = Hotkeys({V.talk_hotkey: loop.hotkey}).start()

@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
+from typing import Any
 
 from copilot import bus
 from copilot.config import ROOT, Settings, settings
@@ -39,6 +40,23 @@ def default_argv(name: str) -> list[str]:
     return [sys.executable, "-m", f"copilot.{name}"]
 
 
+def _child_job() -> Any:
+    """Windows job that ends the children when the supervisor dies, even if it is killed.
+
+    Silent breakaway keeps programs the copilot opens for the user out of the job, so they stay open.
+    """
+    if sys.platform != "win32":
+        return None
+    import win32job
+
+    job = win32job.CreateJobObject(None, "")
+    info = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
+    info["BasicLimitInformation"]["LimitFlags"] = (win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                                                   | win32job.JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK)
+    win32job.SetInformationJobObject(job, win32job.JobObjectExtendedLimitInformation, info)
+    return job
+
+
 class Supervisor:
     def __init__(self, children: list[Child], cfg: Settings = settings) -> None:
         self.cfg = cfg.supervisor
@@ -46,6 +64,7 @@ class Supervisor:
         self.beats = bus.pull(cfg.ports.heartbeat_pull)
         self.ctl = bus.pub(cfg.ports.control_pub)
         self.running = True
+        self._job = _child_job()
         self._ctl_lock = threading.Lock()
 
     def control(self, type_: str) -> None:
@@ -59,9 +78,20 @@ class Supervisor:
     # ---- process control ----
     def _start(self, c: Child) -> None:
         c.proc = subprocess.Popen(c.argv, cwd=ROOT)
+        self._tie_to_job(c.proc)
         c.started_at = c.last_beat = time.monotonic()
         c.history.append("start")
         log.info("started", extra={"data": {"process": c.name, "pid": c.proc.pid}})
+
+    def _tie_to_job(self, proc: subprocess.Popen) -> None:
+        if self._job is None:
+            return
+        import win32job
+
+        try:
+            win32job.AssignProcessToJobObject(self._job, int(proc._handle))  # type: ignore[attr-defined]
+        except Exception:  # it may have exited already; the tick loop handles that
+            log.warning("child not tied to the supervisor", extra={"data": {"pid": proc.pid}})
 
     def _stop(self, c: Child, timeout_s: float = 3.0) -> None:
         if c.proc and c.proc.poll() is None:
