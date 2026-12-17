@@ -22,3 +22,6 @@ silero-vad>=5.1
 faster-whisper>=1.0
 piper-tts>=1.2
 pynput>=1.7.6
+# Phase 6 (tray, kill switch). PyInstaller is installed by scripts/build.ps1.
+pystray>=0.19
+pillow>=10.0

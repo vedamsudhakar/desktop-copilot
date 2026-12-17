@@ -85,7 +85,7 @@ TOOLS: list[ToolDef] = [
     ToolDef("watch", "Keep watching the screen in the background; when the condition becomes true, the user is "
             "told `message` out loud. Returns a watch_id.",
             _obj({"condition": CONDITION, "message": _STR}, ["condition", "message"]), "desktop", 3),
-    ToolDef("unwatch", "Cancel a watch.", _obj({"watch_id": _STR}, ["watch_id"]), "desktop", 3),
+    ToolDef("unwatch", "Cancel a watch set earlier with watch, by its watch_id.", _obj({"watch_id": _STR}, ["watch_id"]), "desktop", 3),
     ToolDef("speak", "Say a short sentence to the user now, while you keep working.",
             _obj({"text": _STR}, ["text"]), "agent", 3),
     ToolDef("confirm", "Ask the user a yes/no question out loud and wait for the answer (10 s). "

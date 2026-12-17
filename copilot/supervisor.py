@@ -5,9 +5,11 @@ Tray icon and kill-switch hotkey are added in Step 6.2.
 """
 from __future__ import annotations
 
+import argparse
 import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -32,6 +34,8 @@ class Child:
 
 
 def default_argv(name: str) -> list[str]:
+    if getattr(sys, "frozen", False):          # packaged app (PyInstaller): the exe takes the role name
+        return [sys.executable, name]
     return [sys.executable, "-m", f"copilot.{name}"]
 
 
@@ -42,6 +46,15 @@ class Supervisor:
         self.beats = bus.pull(cfg.ports.heartbeat_pull)
         self.ctl = bus.pub(cfg.ports.control_pub)
         self.running = True
+        self._ctl_lock = threading.Lock()
+
+    def control(self, type_: str) -> None:
+        """Publish a ctl.* message (tray menu, kill switch)."""
+        with self._ctl_lock:
+            try:
+                bus.send(self.ctl, bus.make(type_, "supervisor"))
+            except Exception:
+                log.exception("control publish failed")
 
     # ---- process control ----
     def _start(self, c: Child) -> None:
@@ -114,10 +127,7 @@ class Supervisor:
             self.shutdown()
 
     def shutdown(self) -> None:
-        try:
-            bus.send(self.ctl, bus.make("ctl.stop_all", "supervisor"))
-        except Exception:
-            pass
+        self.control("ctl.stop_all")
         for c in self.children.values():
             self._stop(c)
         self.beats.close()
@@ -130,8 +140,29 @@ def _on_term(signum: int, frame: object) -> None:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="Start and watch the copilot processes.")
+    ap.add_argument("--no-tray", action="store_true", help="no tray icon or kill hotkey (tests, servers)")
+    ap.add_argument("--only", default="", help="comma list of processes to run, e.g. desktop,agent")
+    args, _ = ap.parse_known_args(sys.argv[2:] if len(sys.argv) > 1 and sys.argv[1] == "supervisor" else None)
     signal.signal(signal.SIGTERM, _on_term)
-    Supervisor([Child(n, default_argv(n)) for n in settings.supervisor.processes]).run()
+    names = [n for n in settings.supervisor.processes if not args.only or n in args.only.split(",")]
+    sup = Supervisor([Child(n, default_argv(n)) for n in names])
+    if args.no_tray or sys.platform != "win32":
+        sup.run()
+        return
+    from copilot.tray import Tray
+
+    loop = threading.Thread(target=sup.run, name="supervisor-loop")
+    loop.start()
+
+    def quit_() -> None:
+        sup.running = False
+
+    try:
+        Tray(sup.control, quit_, settings.ports.agent_pub, settings.safety.kill_hotkey).run()
+    except KeyboardInterrupt:
+        quit_()
+    loop.join(15)
 
 
 if __name__ == "__main__":

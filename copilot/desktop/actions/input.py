@@ -81,6 +81,17 @@ if sys.platform == "win32":
         return INPUT(type=0, u=_U(mi=MOUSEINPUT(0, 0, data & 0xFFFFFFFF, flags, 0, 0)))
 
 
+class UserTookOver(InterruptedError):
+    """The person moved the mouse while the copilot was drawing or dragging."""
+
+
+def _cursor() -> tuple[int, int]:
+    import ctypes.wintypes as wt
+    p = wt.POINT()
+    _user32.GetCursorPos(ctypes.byref(p))
+    return (p.x, p.y)
+
+
 def _need_windows() -> None:
     if sys.platform != "win32":
         raise RuntimeError("input actions need Windows")
@@ -154,8 +165,12 @@ def drag(points: list[tuple[int, int]], step_px: int = 4, step_ms: int = 6,
             for i in range(1, n + 1):
                 if should_stop and should_stop():
                     raise InterruptedError("stopped")
-                move(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n))
+                tx, ty = round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n)
+                move(tx, ty)
                 time.sleep(step_ms / 1000)
+                cx, cy = _cursor()
+                if abs(cx - tx) > 40 or abs(cy - ty) > 40:
+                    raise UserTookOver("the user moved the mouse, so I stopped; ask whether to continue")
             x0, y0 = x1, y1
     finally:
         _send(_mouse(MOUSEEVENTF_LEFTUP))

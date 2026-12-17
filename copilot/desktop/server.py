@@ -252,8 +252,8 @@ def _dispatch(h: Handlers, pool: cf.Executor, name: str, data: dict) -> dict:
         out = {"ok": False, "detail": str(e)}
     except (ValidationError, KeyError, TypeError) as e:
         out = {"ok": False, "detail": f"bad arguments for {name}: {e}"}
-    except InterruptedError:
-        out = {"ok": False, "detail": "stopped by the user (kill switch)"}
+    except InterruptedError as e:
+        out = {"ok": False, "detail": str(e) or "stopped by the user (kill switch)"}
     except Exception as e:  # noqa: BLE001  report, never crash the server
         log.exception("handler failed", extra={"data": {"tool": name}})
         out = {"ok": False, "detail": f"{name} failed: {type(e).__name__}: {e}"}
