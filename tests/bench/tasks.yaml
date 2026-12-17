@@ -1,2 +1,34 @@
-# Benchmark tasks: written in Step 3.9 of docs/PLAN.md.
-tasks: []
+# Step 3.9 benchmark. Each task: id, command (as the user would say it), optional setup (shell commands run
+# first), success (a condition checked on screen with wait_for), timeout_s for the whole turn.
+# Run: python -m tests.bench.run --repeat 5
+tasks:
+  - {id: notepad-open, command: "open notepad", success: {process: notepad.exe}, timeout_s: 20, setup: ["taskkill /F /IM notepad.exe"]}
+  - {id: notepad-type, command: "open notepad and write hello world", success: {text_contains: "hello world"}, timeout_s: 30, setup: ["taskkill /F /IM notepad.exe"]}
+  - {id: notepad-save, command: "open notepad, write test file, and save it on the desktop as bench-test.txt", success: {window_title_contains: "bench-test"}, timeout_s: 60, setup: ["taskkill /F /IM notepad.exe", "del %USERPROFILE%\\Desktop\\bench-test.txt"]}
+  - {id: paint-open, command: "open paint", success: {process: mspaint.exe}, timeout_s: 20, setup: ["taskkill /F /IM mspaint.exe"]}
+  - {id: calc-open, command: "open the calculator", success: {window_title_contains: "Calculator"}, timeout_s: 20}
+  - {id: calc-sum, command: "open the calculator and work out 123 plus 456", success: {text_contains: "579"}, timeout_s: 40}
+  - {id: settings-bluetooth, command: "open bluetooth settings", success: {text_contains: "Bluetooth"}, timeout_s: 40}
+  - {id: settings-display, command: "open display settings", success: {text_contains: "Display"}, timeout_s: 40}
+  - {id: settings-sound, command: "open sound settings", success: {text_contains: "Sound"}, timeout_s: 40}
+  - {id: explorer-open, command: "open file explorer", success: {window_title_contains: "File Explorer"}, timeout_s: 20}
+  - {id: explorer-downloads, command: "open my downloads folder", success: {window_title_contains: "Downloads"}, timeout_s: 30}
+  - {id: explorer-documents, command: "open my documents folder", success: {window_title_contains: "Documents"}, timeout_s: 30}
+  - {id: chrome-open, command: "open chrome", success: {process: chrome.exe}, timeout_s: 20}
+  - {id: chrome-newtab, command: "open a new tab in chrome", success: {window_title_contains: "New Tab"}, timeout_s: 30}
+  - {id: chrome-search, command: "search the web for weather in Hyderabad", success: {text_contains: "Hyderabad"}, timeout_s: 45}
+  - {id: chrome-find, command: "open example.com in chrome and find the word domain on the page", success: {text_contains: "domain"}, timeout_s: 60}
+  - {id: terminal-open, command: "open command prompt", success: {process: cmd.exe}, timeout_s: 20}
+  - {id: terminal-dir, command: "open command prompt and list the files in my user folder", success: {text_contains: "Directory of"}, timeout_s: 45}
+  - {id: vs-open, command: "open visual studio", success: {window_title_contains: "Visual Studio"}, timeout_s: 60}
+  - {id: vs-new-console, command: "make a new C sharp console project in visual studio", success: {window_title_contains: "Configure your new project"}, timeout_s: 120}
+  - {id: vscode-open, command: "open visual studio code", success: {process: Code.exe}, timeout_s: 40}
+  - {id: focus-switch, command: "switch to notepad", success: {process: notepad.exe}, timeout_s: 20, setup: ["start notepad"]}
+  - {id: minimize-all, command: "show the desktop", success: {process: explorer.exe}, timeout_s: 20}
+  - {id: screen-question, command: "what app is in front right now?", success: {}, timeout_s: 20}
+  - {id: notepad-font, command: "in notepad, open the font settings", success: {text_contains: "Font"}, timeout_s: 45, setup: ["start notepad"]}
+  - {id: notepad-replace, command: "in notepad, open find and replace", success: {text_contains: "Replace"}, timeout_s: 40, setup: ["start notepad"]}
+  - {id: paint-circle, command: "open paint and draw a circle", success: {process: mspaint.exe}, timeout_s: 90, setup: ["taskkill /F /IM mspaint.exe"]}
+  - {id: paint-frog, command: "open paint and draw a frog", success: {process: mspaint.exe}, timeout_s: 180, setup: ["taskkill /F /IM mspaint.exe"]}
+  - {id: watch-title, command: "tell me when a window called bench-watch appears", success: {}, timeout_s: 20}
+  - {id: task-manager, command: "open task manager", success: {window_title_contains: "Task Manager"}, timeout_s: 30}

@@ -54,6 +54,8 @@ class Agent(_Strict):
     brain: str
     model: str
     fast_model: str
+    api_model: str
+    api_fast_model: str
     tool_timeout_s: float
     max_tool_steps: int
     apps: dict[str, str] = Field(default_factory=dict)

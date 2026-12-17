@@ -35,7 +35,9 @@ request_timeout_s = 3.0
 [agent]
 brain = "claude_code"          # "claude_code" | "api"
 model = "sonnet"
-fast_model = "haiku"
+fast_model = "haiku"            # Claude Code brain uses model only; aliases: sonnet, opus, haiku
+api_model = "claude-sonnet-5-5"     # API brain (Step 6.4): full model ids
+api_fast_model = "claude-haiku-5-5"
 tool_timeout_s = 10.0
 max_tool_steps = 25
 

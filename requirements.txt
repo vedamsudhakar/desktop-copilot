@@ -12,3 +12,7 @@ opencv-python>=4.9
 mss>=9.0
 dxcam>=0.0.5 ; sys_platform == "win32"
 winsdk>=1.0.0b10 ; sys_platform == "win32"
+# Phase 3 (brain, tools, benchmark)
+claude-agent-sdk>=0.2.170
+anthropic>=0.70
+pyyaml>=6.0
