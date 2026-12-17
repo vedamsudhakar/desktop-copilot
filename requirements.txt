@@ -1,6 +1,9 @@
 # Phase 1
 pydantic>=2.7
 pyzmq>=26
+# Windows: zmq.asyncio needs tornado on the default (Proactor) event loop. We can't switch to the
+# Selector loop instead, because the Claude Agent SDK starts Claude Code as a subprocess.
+tornado>=6.1
 uiautomation>=2.0.20 ; sys_platform == "win32"
 pywin32>=306 ; sys_platform == "win32"
 pytest>=8

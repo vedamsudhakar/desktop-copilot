@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import uuid
+import warnings
 
 import zmq
 import zmq.asyncio
@@ -19,6 +20,8 @@ from copilot.log import get_logger
 from copilot.schemas import Msg
 
 log = get_logger("agent")
+# zmq.asyncio on Windows' Proactor loop runs a selector thread via tornado and warns about it; that is expected.
+warnings.filterwarnings("ignore", message="Proactor event loop does not implement add_reader")
 PROMPT = (ROOT / "copilot" / "agent" / "prompt.md").read_text(encoding="utf-8")
 
 
