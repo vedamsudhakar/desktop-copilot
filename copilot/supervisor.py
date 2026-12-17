@@ -1,0 +1,138 @@
+"""Starts desktop, agent and voice; restarts any that exit or stop sending heartbeats.
+
+Run: python -m copilot.supervisor
+Tray icon and kill-switch hotkey are added in Step 6.2.
+"""
+from __future__ import annotations
+
+import signal
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+
+from copilot import bus
+from copilot.config import ROOT, Settings, settings
+from copilot.log import get_logger
+
+log = get_logger("supervisor")
+
+
+@dataclass
+class Child:
+    name: str
+    argv: list[str]
+    proc: subprocess.Popen | None = None
+    started_at: float = 0.0
+    last_beat: float = 0.0
+    backoff_s: float = 0.0
+    next_start_at: float = 0.0
+    restarts: int = 0
+    history: list[str] = field(default_factory=list)
+
+
+def default_argv(name: str) -> list[str]:
+    return [sys.executable, "-m", f"copilot.{name}"]
+
+
+class Supervisor:
+    def __init__(self, children: list[Child], cfg: Settings = settings) -> None:
+        self.cfg = cfg.supervisor
+        self.children = {c.name: c for c in children}
+        self.beats = bus.pull(cfg.ports.heartbeat_pull)
+        self.ctl = bus.pub(cfg.ports.control_pub)
+        self.running = True
+
+    # ---- process control ----
+    def _start(self, c: Child) -> None:
+        c.proc = subprocess.Popen(c.argv, cwd=ROOT)
+        c.started_at = c.last_beat = time.monotonic()
+        c.history.append("start")
+        log.info("started", extra={"data": {"process": c.name, "pid": c.proc.pid}})
+
+    def _stop(self, c: Child, timeout_s: float = 3.0) -> None:
+        if c.proc and c.proc.poll() is None:
+            c.proc.terminate()
+            try:
+                c.proc.wait(timeout=timeout_s)
+            except subprocess.TimeoutExpired:
+                c.proc.kill()
+                c.proc.wait(timeout=timeout_s)
+
+    def _schedule_restart(self, c: Child, reason: str) -> None:
+        self._stop(c)
+        c.proc = None
+        c.backoff_s = self.cfg.backoff_start_s if c.backoff_s == 0 else min(c.backoff_s * 2, self.cfg.backoff_max_s)
+        c.next_start_at = time.monotonic() + c.backoff_s
+        c.restarts += 1
+        c.history.append(f"restart:{reason}")
+        log.warning("restart scheduled", extra={"data": {"process": c.name, "reason": reason, "in_s": c.backoff_s}})
+
+    # ---- main loop ----
+    def _drain_heartbeats(self, wait_s: float) -> None:
+        deadline = time.monotonic() + wait_s
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            try:
+                msg = bus.recv(self.beats, left)
+            except bus.BusTimeout:
+                return
+            except bus.BadMessage as e:
+                log.warning("bad heartbeat", extra={"data": {"error": str(e)}})
+                continue
+            c = self.children.get(msg.source)
+            if msg.type == "heartbeat" and c:
+                c.last_beat = time.monotonic()
+
+    def tick(self, wait_s: float = 0.5) -> None:
+        self._drain_heartbeats(wait_s)
+        now = time.monotonic()
+        limit = self.cfg.heartbeat_interval_s * self.cfg.missed_heartbeats
+        for c in self.children.values():
+            if c.proc is None:
+                if now >= c.next_start_at:
+                    self._start(c)
+                continue
+            code = c.proc.poll()
+            if code is not None:
+                self._schedule_restart(c, f"exit:{code}")
+            elif now - c.last_beat > limit:
+                self._schedule_restart(c, "heartbeat")
+            elif now - c.started_at > 60 and c.backoff_s:
+                c.backoff_s = 0.0  # healthy for a minute: reset back-off
+
+    def run(self) -> None:
+        log.info("supervisor up", extra={"data": {"children": list(self.children)}})
+        try:
+            while self.running:
+                self.tick()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.shutdown()
+
+    def shutdown(self) -> None:
+        try:
+            bus.send(self.ctl, bus.make("ctl.stop_all", "supervisor"))
+        except Exception:
+            pass
+        for c in self.children.values():
+            self._stop(c)
+        self.beats.close()
+        self.ctl.close()
+        log.info("supervisor down")
+
+
+def _on_term(signum: int, frame: object) -> None:
+    raise KeyboardInterrupt
+
+
+def main() -> None:
+    signal.signal(signal.SIGTERM, _on_term)
+    Supervisor([Child(n, default_argv(n)) for n in settings.supervisor.processes]).run()
+
+
+if __name__ == "__main__":
+    main()

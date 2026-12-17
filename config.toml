@@ -1,0 +1,63 @@
+# All settings for the desktop copilot. Code reads these through copilot/config.py only.
+
+[ports]
+heartbeat_pull = 7700   # supervisor <- all
+desktop_pub = 7701      # desktop -> agent: event.*
+desktop_rep = 7702      # desktop <-> agent: req.* / resp.*
+agent_pull = 7703       # agent <- voice, CLI: cmd.*
+agent_pub = 7704        # agent -> voice, tray: out.*
+control_pub = 7705      # supervisor -> all: ctl.*
+
+[supervisor]
+heartbeat_interval_s = 2.0
+missed_heartbeats = 3          # restart after this many missed (6 s)
+backoff_start_s = 1.0
+backoff_max_s = 30.0
+processes = ["desktop", "agent", "voice"]
+
+[monitor]
+max_elements = 60
+max_value_chars = 200
+recent_events_s = 30
+recent_events_max = 30
+uia_max_depth = 6
+uia_max_nodes = 800
+uia_timeout_s = 1.5
+debounce_ms = 100
+pixel_fps = 3
+pixel_scale = 0.25
+pixel_threshold = 25
+pixel_min_area_pct = 0.5
+pixel_repeat_suppress_s = 2.0
+look_max_side_px = 1280
+request_timeout_s = 3.0
+
+[agent]
+brain = "claude_code"          # "claude_code" | "api"
+model = "sonnet"
+fast_model = "haiku"
+tool_timeout_s = 10.0
+max_tool_steps = 25
+
+[agent.apps]                   # spoken name -> executable path (checked first by launch_app)
+notepad = "notepad.exe"
+paint = "mspaint.exe"
+
+[voice]
+talk_hotkey = "<ctrl>+<alt>+<space>"
+sample_rate = 16000
+frame_ms = 32
+preroll_s = 0.5
+end_silence_ms = 600
+max_utterance_s = 15
+stt_model = "small.en"
+stt_device = "cpu"
+stt_compute_type = "int8"
+tts_voice = "en_US-lessac-medium"
+barge_in_ms = 300
+
+[safety]
+kill_hotkey = "<ctrl>+<alt>+<esc>"
+deny_processes = []            # e.g. ["KeePass.exe", "1Password.exe"]
+confirm_actions = ["send", "delete", "purchase", "submit_form", "close_unsaved", "run_command"]
+confirm_timeout_s = 10
