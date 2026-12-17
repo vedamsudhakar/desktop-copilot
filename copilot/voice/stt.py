@@ -1,1 +1,41 @@
-"""Not built yet: implemented in Step 4.3 of docs/PLAN.md (Build guide for Claude Code)."""
+"""Step 4.3: speech to text with faster-whisper. The model loads once at start."""
+from __future__ import annotations
+
+import numpy as np
+
+
+class Stt:
+    def __init__(self, model: str = "small.en", device: str = "cpu", compute_type: str = "int8") -> None:
+        from faster_whisper import WhisperModel
+
+        if device == "auto":
+            device = "cuda" if _has_cuda() else "cpu"
+            compute_type = "float16" if device == "cuda" else compute_type
+        self.model = WhisperModel(model, device=device, compute_type=compute_type)
+        self.language = "en" if model.endswith(".en") else None
+
+    def transcribe(self, audio: np.ndarray) -> str:
+        """audio: float32 mono 16 kHz. Returns the text, or "" for silence/noise."""
+        if audio.size < 16000 * 0.3:
+            return ""
+        segments, _ = self.model.transcribe(audio.astype(np.float32), language=self.language, beam_size=1,
+                                            vad_filter=False, condition_on_previous_text=False,
+                                            without_timestamps=True)
+        return clean(" ".join(s.text for s in segments))
+
+
+HALLUCINATIONS = {"thank you.", "thanks for watching!", "thank you for watching.", "you", ".", "bye."}
+
+
+def clean(text: str) -> str:
+    """Whisper sometimes 'hears' these in silence; drop them."""
+    t = " ".join(text.split()).strip()
+    return "" if t.casefold() in HALLUCINATIONS else t
+
+
+def _has_cuda() -> bool:
+    try:
+        import ctranslate2
+        return ctranslate2.get_cuda_device_count() > 0
+    except Exception:
+        return False

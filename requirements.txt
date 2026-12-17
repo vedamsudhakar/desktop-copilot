@@ -16,3 +16,9 @@ winsdk>=1.0.0b10 ; sys_platform == "win32"
 claude-agent-sdk>=0.2.170
 anthropic>=0.70
 pyyaml>=6.0
+# Phase 4 (voice). silero-vad brings PyTorch (CPU build is fine, ~200 MB).
+sounddevice>=0.4.6
+silero-vad>=5.1
+faster-whisper>=1.0
+piper-tts>=1.2
+pynput>=1.7.6

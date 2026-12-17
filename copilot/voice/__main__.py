@@ -1,6 +1,86 @@
-"""Entry point: python -m copilot.voice. Stub that only sends heartbeats; replaced in Step 4.x."""
-from copilot import dpi  # noqa: F401
-from copilot.stub import run_stub
+"""Voice process (Phase 4). Run: python -m copilot.voice
+
+Press the talk hotkey (default Ctrl+Alt+Space), speak, pause. Use headphones: echo cancelling is not built in.
+"""
+from __future__ import annotations
+
+import threading
+
+import zmq
+
+from copilot import bus
+from copilot.config import ROOT, settings
+from copilot.log import get_logger
+from copilot.voice.loop import VoiceLoop
+
+log = get_logger("voice")
+V = settings.voice
+
+
+def main() -> None:
+    from copilot.voice.hotkey import Hotkeys
+    from copilot.voice.mic import Mic, tone
+    from copilot.voice.stt import Stt
+    from copilot.voice.tts import Player, Tts
+    from copilot.voice.vad import SileroVad
+
+    log.info("loading models")
+    stt = Stt(V.stt_model, V.stt_device, V.stt_compute_type)
+    tts = Tts(V.tts_voice, ROOT / "data" / "voices")
+    vad = SileroVad(V.sample_rate)
+    mic = Mic(V.sample_rate, V.frame_ms, V.preroll_s).start()
+    player = Player(tts.sr).start()
+    push = bus.push(settings.ports.agent_pull)
+    push_lock = threading.Lock()
+    tones = {"start": tone(880), "end": tone(660), "cancel": tone(330, 140)}
+
+    def send(type_: str, data: dict) -> None:
+        with push_lock:
+            try:
+                bus.send(push, bus.make(type_, "voice", **data))
+            except zmq.Again:
+                log.warning("agent not reachable", extra={"data": {"type": type_}})
+
+    def beep(kind: str) -> None:
+        import sounddevice as sd
+        try:
+            sd.play(tones[kind], 22050)
+        except Exception:
+            pass
+
+    loop = VoiceLoop(mic=mic, vad_prob=vad.prob, vad_reset=vad.reset, transcribe=stt.transcribe, synth=tts.synth,
+                     player=player, send=send, cfg=V, log=log, beep=beep)
+
+    def speech_listener() -> None:
+        s = bus.sub(settings.ports.agent_pub, ("out.speak",))
+        ctl = bus.sub(settings.ports.control_pub, ("ctl.",))
+        while True:
+            try:
+                loop.speak(bus.recv(s, 0.2).data)
+            except (bus.BusTimeout, bus.BadMessage):
+                pass
+            try:
+                if bus.recv(ctl, 0).type == "ctl.stop_all":
+                    loop.cut_speech()
+            except (bus.BusTimeout, bus.BadMessage):
+                pass
+
+    hb = bus.Heartbeat("voice", settings.ports.heartbeat_pull, settings.supervisor.heartbeat_interval_s).start()
+    threading.Thread(target=speech_listener, name="speech-in", daemon=True).start()
+    threading.Thread(target=loop.synth_worker, name="synth", daemon=True).start()
+    keys = Hotkeys({V.talk_hotkey: loop.hotkey}).start()
+    log.info("voice up", extra={"data": {"hotkey": V.talk_hotkey}})
+    try:
+        loop.run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        loop.stop()
+        keys.stop()
+        mic.stop()
+        hb.stop()
+        push.close()
+
 
 if __name__ == "__main__":
-    run_stub("voice")
+    main()
