@@ -6,4 +6,9 @@ pywin32>=306 ; sys_platform == "win32"
 pytest>=8
 rapidfuzz>=3
 tomli-w>=1.0
-# Later phases add their own lines here (see docs/PLAN.md, Build guide).
+# Phase 2-3 (screen monitor, actions)
+numpy>=1.26
+opencv-python>=4.9
+mss>=9.0
+dxcam>=0.0.5 ; sys_platform == "win32"
+winsdk>=1.0.0b10 ; sys_platform == "win32"

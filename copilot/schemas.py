@@ -106,6 +106,7 @@ class ActionResult(_Model):
     method_used: str = ""
     verified: bool = False
     detail: str = ""
+    target: str = ""        # name of the element acted on (used by recipes, Step 5.4)
 
 
 class Condition(_Model):
@@ -159,3 +160,4 @@ class Speak(_Model):
     text: str
     turn_id: str
     final: bool = False
+    listen_after: bool = False   # voice starts listening right after playing (confirm questions)
