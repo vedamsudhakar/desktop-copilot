@@ -1,17 +1,16 @@
 # Desktop copilot
 
-A Windows voice copilot that keeps a live picture of your screen (through Windows UI Automation, with pixels and OCR as backup) and acts on spoken commands: open apps, click, type, draw, and speak up when something changes.
+A Windows voice copilot that keeps a live picture of your screen (Windows UI Automation first, pixels and OCR as backup) and acts on spoken commands: open apps, click, type, draw, and speak up when something you asked it to watch happens.
 
-The full design and the step-by-step build guide are in [docs/PLAN.md](docs/PLAN.md). Rules for Claude Code are in [CLAUDE.md](CLAUDE.md).
+Design and build guide: [docs/PLAN.md](docs/PLAN.md). Rules for Claude Code: [CLAUDE.md](CLAUDE.md).
 
 ## Status
 
-| Phase | State |
-| --- | --- |
-| 1 Foundations (config, logging, schemas, bus, supervisor, DPI, tree dump) | Written; unit tests pass on Linux; needs the Windows checks below |
-| 2 Eyes, 3 Hands and brain, 4 Voice, 5 Drawing and alerts, 6 Hardening | Not started: placeholder modules name their step |
+All six phases are written. 64 unit tests pass on Linux (logic, contracts, an end-to-end agent loop with a fake brain and desktop, the voice state machine with a fake mic). **Nothing has run on Windows yet**: the Windows-only parts (UI Automation, SendInput, the mic and speakers, Windows OCR, the tray) need the checks below on a real PC.
 
-## First run on Windows
+## Install (Windows 10/11)
+
+You need Python 3.11 (64-bit), Git, and Claude Code signed in with your Claude subscription (`claude` once in a terminal).
 
 ```powershell
 git clone https://github.com/vedamsudhakar/desktop-copilot.git
@@ -19,31 +18,57 @@ cd desktop-copilot
 py -3.11 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-pytest                                 # unit tests, should all pass
-python -m copilot.supervisor           # starts desktop, agent and voice stubs; Ctrl+C to stop
+pytest                       # 64 unit tests
 ```
 
-While the supervisor runs, end one `python.exe` child in Task Manager: it should come back within 8 seconds, and `logs\supervisor.jsonl` shows `restart scheduled` then `started`.
+The first voice start downloads the Piper voice (about 60 MB, from huggingface.co) into `data\voices\` and the Whisper model (about 250 MB) into your user cache.
 
-Then the Step 1.4 check: run `python tools\dump_tree.py`, switch to Notepad within 3 seconds, and repeat for Paint, File Explorer, Chrome and Settings. Record element counts and times in `docs/notes/tree-dumps.md`. Each should be under 300 ms.
+## Run
 
-## Continuing with Claude Code
-
-Open Claude Code in this folder and give it one step at a time:
-
+```powershell
+python -m copilot            # supervisor + tray icon; starts desktop, agent and voice
+python -m copilot cli        # in a second terminal: type commands instead of speaking
 ```
-Read docs/PLAN.md and CLAUDE.md. Implement Step 2.1 only. Run its tests and its Done-when check, then stop and report.
+
+| Key | Does |
+| --- | --- |
+| Ctrl+Alt+Space | start listening (press again to cancel) |
+| Ctrl+Alt+Esc | stop whatever it is doing |
+| Tray icon | colour shows idle / thinking / acting; menu: Stop, Pause watching, Quit |
+
+Use headphones: the copilot can hear itself on speakers (no echo cancelling yet). Logs are in `logs\*.jsonl`.
+
+## Check it on Windows, in this order
+
+1. `pytest` — all unit tests pass.
+2. `python tools\dump_tree.py` on Notepad, Paint, File Explorer, Chrome, Settings — each under 300 ms. Note results in `docs/notes/tree-dumps.md`.
+3. `pytest tests\gui -m gui` — event hook, UIA reader, Unicode typing, clicking by name.
+4. `python -m copilot --no-tray --only desktop,agent` and in another terminal `python -m copilot cli`: try "open notepad and write hello".
+5. `python -m tests.bench.run --repeat 5` — target: 20 of 30 tasks (Phase 3), then 26 of 30 (Phase 5).
+6. Full voice: `python -m copilot`, speak 20 commands, then `python -m tests.bench.latency` — target: first audio within 1.5 s.
+7. The failure drills in `docs/notes/drills.md`.
+
+When something fails, open Claude Code in this folder and say, for example: `Read docs/PLAN.md and CLAUDE.md. Step 2.2's GUI test fails with <error>. Fix it, run the test again, and report.`
+
+## Settings
+
+Everything is in `config.toml`: ports, hotkeys, models (`[agent] brain = "claude_code"` or `"api"`), voice, and safety lists (`deny_processes`, `confirm_actions`). The API brain needs `ANTHROPIC_API_KEY` and is required before you share the app with anyone else.
+
+## Package and auto-start (optional)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1             # dist\copilot\copilot.exe
+powershell -ExecutionPolicy Bypass -File scripts\install_autostart.ps1 # start at sign-in (-Remove to undo)
 ```
 
 ## Layout
 
 ```
-copilot/            config, log, schemas, bus, dpi, supervisor, stub
-copilot/desktop/    screen monitor + action engine (Phase 2-3, 5)
-copilot/agent/      Claude brain, tools, safety, recipes (Phase 3, 5, 6)
-copilot/voice/      hotkey, mic, VAD, speech-to-text, text-to-speech (Phase 4)
-tools/dump_tree.py  prints the UIA tree of the front window
-tests/unit/         run with: pytest
-tests/gui/          need a real desktop: pytest tests/gui -m gui
-config.toml         every setting
+copilot/__main__.py        python -m copilot [supervisor|desktop|agent|voice|cli]
+copilot/supervisor.py      starts and restarts the processes; tray.py: icon + kill switch
+copilot/desktop/           screen monitor (winevents, uia_reader, state, pixels, ocr) + server.py + actions/
+copilot/agent/             runtime (tools, safety, confirm), brain_claude_code, brain_api, memory, recipes
+copilot/voice/             loop.py (state machine), mic, vad, stt, tts, hotkey
+copilot/tooldefs.py        the tool list (one place); schemas.py: every message and data shape
+tests/unit  tests/gui  tests/bench
 ```

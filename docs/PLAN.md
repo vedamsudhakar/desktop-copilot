@@ -453,3 +453,22 @@ A fixed benchmark of 30 tasks, run after every change, is what keeps the copilot
 | Copilot hears itself | Headphones in v1, echo cancellation in v2 |
 | Cloud API cost and latency | Fast-model routing, compact state, recipes, local fallbacks |
 | Privacy concerns from always watching | Memory-only state, deny-list, visible indicator, pause toggle |
+
+## Implementation notes
+
+Written Dec 17, 2026 with the first full implementation. These refine the Build guide; the code is the reference.
+
+| Topic | What the code does | Why |
+| --- | --- | --- |
+| Tool list | Defined once in `copilot/tooldefs.py` (name, description, JSON schema, process, time budget) | Desktop handlers, the Claude Code brain and the API brain share it |
+| `speak`, `confirm` | Run inside the agent process, not the desktop | They talk to the user, not to the screen |
+| Shared tool path | `copilot/agent/runtime.py` `Runtime.run_tool` does safety, confirm, desktop call, recipe recording | Both brains behave the same |
+| ActionResult | Extra field `target` (element name acted on) | Recipes store names, not ids |
+| out.speak | Extra field `listen_after` | Voice listens right after a question without the hotkey |
+| New files | `desktop/win32.py`, `agent/runtime.py`, `voice/loop.py`, `tray.py`, `copilot/__main__.py` | Win32 helpers; testable state machines; one entry point for the packaged app |
+| Tray | `copilot/tray.py`, run by the supervisor (not `ui/tray.py`) | The supervisor owns the kill switch |
+| Watches | Also checked inside background windows every 2 s while a watch is active | "Tell me when the download finishes" while you work in another app |
+| Safety | A "yes" to the model's own `confirm` lets the next risky action through once (30 s) | No double questions |
+| Mouse | Drawing stops if you move the mouse during a drag | Hands on the mouse means you are taking over |
+| Config | `[agent] api_model`, `api_fast_model` added | The API brain needs full model ids |
+| Piper | Imports `piper_tts` (new name) or `piper` | piper-tts 1.9 renamed the package |

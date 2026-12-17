@@ -13,7 +13,7 @@
 - Run: pytest tests/unit before finishing any step; tests/gui when the step says so.
 
 ## Progress
-- Done (first commit, written and unit-tested on Linux, not yet run on Windows):
-  Step 1.1 skeleton/config/logging, Step 1.2 schemas/bus, Step 1.3 supervisor,
-  Step 1.4 code (dpi.py, tools/dump_tree.py). Step 1.4's Done-when check must be run on Windows.
-- Next: verify Phase 1 on Windows (see README "First run"), then Step 2.1.
+- All steps 1.1-6.6 have code (written by Claude in the cloud, Dec 17 2026). 64 unit tests pass on Linux.
+- NOTHING has run on Windows yet. Work now = verify on Windows in README order ("Check it on Windows"),
+  fix what breaks, and tick steps in docs/PLAN.md only when their Done-when check passes on Windows.
+- Changes from the original spec are listed in docs/PLAN.md, section "Implementation notes".

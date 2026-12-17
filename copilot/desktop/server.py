@@ -55,8 +55,8 @@ class Handlers:
 
     # -- read tools --
     def get_screen_state(self, d: dict) -> dict:
-        if self.store.due() or not self.store.fg_hwnd:
-            self.refresh()
+        if self.store.dirty_at is not None or not self.store.fg_hwnd:
+            self.refresh()  # something changed since the last read: read now, don't wait for the debounce
         return self.store.snapshot().model_dump()
 
     def find_elements(self, d: dict) -> dict:
