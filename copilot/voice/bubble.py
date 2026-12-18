@@ -7,6 +7,7 @@ All public methods are thread-safe: they queue a change that the tkinter thread 
 """
 from __future__ import annotations
 
+import gc
 import json
 import math
 import queue
@@ -99,8 +100,11 @@ class Bubble:
     def hide(self) -> None:
         self.q.put(("show", False))
 
-    def close(self) -> None:
+    def close(self, timeout_s: float = 2.0) -> None:
+        """Ask the bubble to quit and wait for its thread, so Tk is freed there and not at interpreter exit."""
         self.q.put(("quit", None))
+        if self._thread.is_alive() and threading.current_thread() is not self._thread:
+            self._thread.join(timeout_s)
 
     # ---- tkinter thread ----
     def _run_logged(self) -> None:
@@ -108,6 +112,11 @@ class Bubble:
             self._run()
         except Exception as e:  # noqa: BLE001  the bubble is optional; Veda keeps working without it
             sys.stderr.write(f"bubble disabled: {e}\n")
+        finally:
+            # Tk must be freed on the thread that created it. If the last reference died later on the
+            # main thread, Tcl would abort the whole process with "Tcl_AsyncDelete ... wrong thread".
+            self.root = None
+            gc.collect()
 
     def _run(self) -> None:
         import tkinter as tk
@@ -213,7 +222,6 @@ def _demo() -> None:
                 b.set_level(abs(math.sin((time.monotonic() - t0) * 3)))
             time.sleep(0.05)
     b.close()
-    time.sleep(0.3)
 
 
 if __name__ == "__main__":
