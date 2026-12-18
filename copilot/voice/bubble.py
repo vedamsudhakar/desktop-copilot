@@ -78,6 +78,9 @@ class Bubble:
         self.q: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.state, self.level, self.caption, self.caption_at = "ready", 0.0, "", 0.0
         self.visible = True
+        self.box: Any = None                       # TalkBox, built on the Tk thread
+        self.box_callbacks: tuple[Any, Any, Any] | None = None   # (on_submit, on_close, on_edit) from the voice loop
+        self.orb_hidden = False
         self._thread = threading.Thread(target=self._run_logged, name="bubble", daemon=True)
 
     # ---- thread-safe API ----
@@ -87,12 +90,32 @@ class Bubble:
 
     def set_state(self, state: str) -> None:
         self.q.put(("state", state))
+        self.q.put(("box_status", state))          # the talk box shows the same state, animated
 
     def set_level(self, level: float) -> None:
         self.q.put(("level", level))
 
     def set_caption(self, text: str) -> None:
         self.q.put(("caption", text))
+
+    # talk box (Alt+V): forwarded to the TalkBox on the Tk thread
+    def box_open(self) -> None:
+        self.q.put(("box_open", None))
+
+    def box_close(self) -> None:
+        self.q.put(("box_close", None))
+
+    def box_live(self, text: str) -> None:
+        self.q.put(("box_live", text))
+
+    def box_final(self, text: str) -> None:
+        self.q.put(("box_final", text))
+
+    def box_reply(self, text: str) -> None:
+        self.q.put(("box_reply", text))
+
+    def box_status(self, state: str) -> None:
+        self.q.put(("box_status", state))
 
     def show(self) -> None:
         self.q.put(("show", True))
@@ -152,6 +175,11 @@ class Bubble:
         canvas.bind("<B1-Motion>", move)
         canvas.bind("<ButtonRelease-1>", release)
         cx, cy = w // 2, s // 2 + 4
+        if self.box_callbacks is not None:
+            from copilot.voice.talkbox import TalkBox
+            self.box = TalkBox(root, *self.box_callbacks)
+        if self.orb_hidden:
+            root.withdraw()
 
         def frame() -> None:
             while not self.q.empty():
@@ -168,6 +196,10 @@ class Bubble:
                 elif kind == "quit":
                     root.destroy()
                     return
+                elif kind.startswith("box_") and self.box is not None:
+                    self.box.handle(kind, val)
+            if self.box is not None:
+                self.box.tick(time.monotonic())
             st = style_at(self.state, time.monotonic(), self.level)
             canvas.delete("all")
             r = s / 2

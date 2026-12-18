@@ -66,6 +66,16 @@ When something fails, open Claude Code in this folder and say, for example: `Rea
 - **Questions:** when Veda asks something, just answer; it re-asks once after 15 s and the question stays open for 60 s.
 - **Short replies:** one short sentence by default; say "tell me more" or "explain" for detail. There is no length cut-off, so "read the Notepad text aloud" reads all of it. Simple commands use the faster Haiku model.
 
+## Talk box (Alt+V)
+
+Press **Alt+V**: a small box opens near the bottom of the screen and your words appear in it live as you speak.
+- Pause to think as long as you like: it sends after **5 s of silence**, or straight away when you press **Enter**.
+- Misheard a word? Click in the box and fix it; it then waits for Enter (Shift+Enter adds a new line).
+- While Veda works, the box shows **Thinking… / Working… / Speaking…** with moving dots, and Veda's reply appears underneath (long replies scroll) as well as being spoken.
+- After the reply it listens again for a follow-up. **Esc** or Alt+V again closes it; "Hey Veda" works as usual when it's closed.
+- The live text comes from a small, fast Whisper model (`[popup] live_model = "tiny.en"`, about 75 MB, downloaded once). It is display only; the command itself is transcribed by the main model. The same live text also appears under the bubble when the box is closed (`live_captions_in_bubble`).
+- Note: Alt+V still reaches the app in front too (most apps ignore it). Change `[popup] hotkey` if one of yours uses it.
+
 ## Settings
 
 Everything is in `config.toml`: ports, hotkeys, models (`[agent] brain = "claude_code"` or `"api"`), voice, and safety lists (`deny_processes`, `confirm_actions`). The API brain needs `ANTHROPIC_API_KEY` and is required before you share the app with anyone else.

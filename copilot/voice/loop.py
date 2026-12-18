@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from copilot.voice.boxmode import TalkBoxMixin
 from copilot.voice.conversation import is_sleep_phrase, worth_sending
 from copilot.voice.stt import strip_wake
 from copilot.voice.vad import BargeIn, Endpointer
@@ -30,9 +31,14 @@ class NullUI:
     def set_state(self, state: str) -> None: ...
     def set_level(self, level: float) -> None: ...
     def set_caption(self, text: str) -> None: ...
+    def box_open(self) -> None: ...
+    def box_close(self) -> None: ...
+    def box_live(self, text: str) -> None: ...
+    def box_final(self, text: str) -> None: ...
+    def box_reply(self, text: str) -> None: ...
 
 
-class VoiceLoop:
+class VoiceLoop(TalkBoxMixin):
     def __init__(self, *, mic: Any, vad_prob: Callable[[np.ndarray], float], vad_reset: Callable[[], None],
                  transcribe: Callable[[np.ndarray], Any], synth: Callable[[str], np.ndarray], player: Any,
                  send: Callable[[str, dict], None], cfg: Any, log: Any,
@@ -71,6 +77,15 @@ class VoiceLoop:
         self.awake_until: float | None = None
         self.answering = False           # listening for the answer to Veda's question
         self.playback_ended_at = -1e9
+        # talk box (Alt+V) and live transcript
+        self.box_open = False
+        self.box_edited = False          # the user typed in the box: wait for Enter, don't auto-send
+        self._saved_ask: Any = None
+        self.live: Any = None
+        self.live_every = 22             # frames between live transcripts (~0.7 s)
+        self.live_in_bubble = False
+        self.utterance = 0
+        self._live_count = 0
 
     # ---- setup and inputs from other threads ----
     def set_turn_model(self, model: Any, turn_cfg: Any) -> None:
@@ -141,6 +156,8 @@ class VoiceLoop:
                                                      "ms": round((self.clock() - self.t_end) * 1000)}})
         self.ui.set_state("speaking")
         self.ui.set_caption(text)
+        if self.box_open:
+            self.ui.box_reply(text)
         self.player.play(audio, {"turn_id": tid, "listen_after": bool(data.get("listen_after")),
                                  "final": bool(data.get("final"))})
 
@@ -188,6 +205,8 @@ class VoiceLoop:
         self.captured = self.mic.take_preroll() if with_preroll else []
         self.woke = woke
         self.answering = answering
+        self.utterance += 1
+        self._live_count = 0
         if not woke:
             self.wake_retry_used = False
         if self.wake is not None:
@@ -223,7 +242,7 @@ class VoiceLoop:
 
     def handle_events(self) -> None:
         while not self.events.empty():
-            kind, _ = self.events.get_nowait()
+            kind, _ = self.events.get_nowait()   # _ = event data
             if kind == "hotkey":
                 if self.state == "listening" and not self.awake:     # second press: cancel listening
                     self.state = "idle"
@@ -244,6 +263,17 @@ class VoiceLoop:
                     self.start_listening(with_preroll=False, no_speech_s=wait, answering=True)
             elif kind == "listen" and self.state == "idle":
                 self.start_listening(with_preroll=False)
+            elif kind == "box_toggle":
+                self._close_box() if self.box_open else self._open_box()
+            elif kind == "box_close" and self.box_open:
+                self._close_box()
+            elif kind == "box_edit" and self.box_open:
+                self.box_edited = True
+            elif kind == "box_submit" and self.box_open:
+                self.state = "idle"
+                self.box_edited = False
+                self.t_end = self.clock()
+                self._send_text(_["text"].strip())
             elif kind in ("wake_on", "wake_off"):
                 self.wake_enabled = kind == "wake_on" and self.wake is not None
                 self.log.info("wake word " + ("on" if self.wake_enabled else "off"))
@@ -257,6 +287,10 @@ class VoiceLoop:
             self.state = "idle"
             return
         self.captured.append(frame)
+        if self.live is not None and self.ep.started and (self.box_open or self.live_in_bubble):
+            self._live_count += 1
+            if self._live_count % self.live_every == 0:
+                self.live.submit(self.utterance, np.concatenate(self.captured))
         self.ui.set_level(float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)) * 8))
         ev = self.ep.feed(self.vad_prob(frame))
         if self.ep.started:
@@ -265,6 +299,8 @@ class VoiceLoop:
             self._on_no_speech()
         elif ev == "end":
             self.state = "idle"
+            if self.box_open and self.box_edited:
+                return                                    # the user is editing: wait for Enter
             self.t_end = self.clock()
             if not self.awake:
                 self.beep("end")
@@ -287,6 +323,10 @@ class VoiceLoop:
                 self.start_listening(with_preroll=True, answering=bool(meta.get("listen_after")))
             return
         self.barge.reset()
+        if self.box_open:
+            if not self.box_edited and self.clock() - self.playback_ended_at >= RESUME_AFTER_PLAYBACK_S:
+                self.start_listening(with_preroll=False, quiet=True)
+            return
         if self.awake:
             if self._awake_expired():
                 self.go_to_sleep()
@@ -297,7 +337,7 @@ class VoiceLoop:
             self._on_wake()
 
     def _on_no_speech(self) -> None:
-        if self.awake and not self._awake_expired():
+        if self.box_open or (self.awake and not self._awake_expired()):
             self.start_listening(with_preroll=False, quiet=True)   # keep listening, silently
             return
         if self.awake:
@@ -323,10 +363,10 @@ class VoiceLoop:
             return
         woke, answering = self.woke, self.answering
         self.woke = self.answering = False
-        if self.awake and text and is_sleep_phrase(text, self.conv.sleep_phrases):
+        if self.awake and not self.box_open and text and is_sleep_phrase(text, self.conv.sleep_phrases):
             self.go_to_sleep(say="Okay, going to sleep.")
             return
-        if self.awake and not (woke or answering) and not worth_sending(text, no_speech, self.conv.min_words,
+        if self.awake and not (woke or answering or self.box_open) and not worth_sending(text, no_speech, self.conv.min_words,
                                                                          self.conv.no_speech_max):
             self.log.info("ignored", extra={"data": {"text": text[:80], "no_speech": round(no_speech, 2)}})
             return
@@ -334,11 +374,18 @@ class VoiceLoop:
             self.log.info("empty transcript", extra={"data": {"ms": ms}})
             self.ui.set_state(self._rest_state())
             return
+        self.log.info("latency", extra={"data": {"stage": "transcript", "ms": ms, "text": text[:200]}})
+        self._send_text(text)
+
+    def _send_text(self, text: str) -> None:
+        if not text:
+            return
         if self.awake:
             self._extend_awake()
         self.turn_id = uuid.uuid4().hex[:8]
-        self.log.info("latency", extra={"data": {"turn": self.turn_id, "stage": "transcript", "ms": ms,
-                                                 "text": text[:200]}})
+        if self.box_open:
+            self.ui.box_final(text)
         self.ui.set_caption(f"\u201c{text}\u201d")
         self.ui.set_state("thinking")
-        self.send("cmd.user_text", {"text": text, "turn_id": self.turn_id, "source": "voice", "awake": self.awake})
+        self.send("cmd.user_text", {"text": text, "turn_id": self.turn_id, "source": "voice",
+                                    "awake": self.awake and not self.box_open})

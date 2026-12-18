@@ -54,12 +54,24 @@ def main() -> None:
         except Exception:
             pass
 
-    B = settings.bubble
-    bubble = Bubble(B.size_px, B.captions, B.corner, ROOT / "data" / "bubble.json").start() if B.enabled else None
+    B, Pop = settings.bubble, settings.popup
+    # The bubble owns the Tk thread; the talk box lives on it too, so it is created when either is on.
+    bubble = Bubble(B.size_px, B.captions, B.corner, ROOT / "data" / "bubble.json") \
+        if (B.enabled or Pop.enabled) else None
+    if bubble is not None:
+        bubble.orb_hidden = not B.enabled
     loop = VoiceLoop(mic=mic, vad_prob=vad.prob, vad_reset=vad.reset, transcribe=stt.transcribe_detail,
                      synth=tts.synth, player=player, send=send, cfg=V, log=log, beep=beep, wake=wake,
                      wake_cfg=settings.wake, conv_cfg=settings.conversation, ui=bubble)
     loop.set_turn_model(make_turn_model(settings.turn, ROOT, loop.transcribe_cached, log), settings.turn)
+    if bubble is not None:
+        if Pop.enabled:
+            bubble.box_callbacks = (loop.box_submit, loop.box_close_request, loop.box_edit)
+        bubble.start()
+    if Pop.enabled or (B.enabled and Pop.live_captions_in_bubble):
+        from copilot.voice.live import LiveCaptioner
+        live = LiveCaptioner(Pop.live_model, loop.on_live_text, log).start()
+        loop.set_live(live, Pop.live_interval_s, B.enabled and Pop.live_captions_in_bubble)
 
     def speech_listener() -> None:
         s = bus.sub(settings.ports.agent_pub, ("out.",))
@@ -86,7 +98,10 @@ def main() -> None:
 
     threading.Thread(target=speech_listener, name="speech-in", daemon=True).start()
     threading.Thread(target=loop.synth_worker, name="synth", daemon=True).start()
-    keys = Hotkeys({V.talk_hotkey: loop.hotkey}).start()
+    bindings = {V.talk_hotkey: loop.hotkey}
+    if Pop.enabled and bubble is not None:
+        bindings[Pop.hotkey] = loop.box_toggle
+    keys = Hotkeys(bindings).start()
     log.info("voice up", extra={"data": {"hotkey": V.talk_hotkey, "wake_word": wake.name if wake else None}})
     try:
         loop.run()

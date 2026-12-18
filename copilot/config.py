@@ -111,6 +111,14 @@ class Bubble(_Strict):
     corner: str
 
 
+class Popup(_Strict):
+    enabled: bool
+    hotkey: str
+    live_model: str
+    live_interval_s: float
+    live_captions_in_bubble: bool
+
+
 class Safety(_Strict):
     kill_hotkey: str
     deny_processes: list[str]
@@ -128,6 +136,7 @@ class Settings(_Strict):
     turn: Turn
     conversation: Conversation
     bubble: Bubble
+    popup: Popup
     safety: Safety
 
 

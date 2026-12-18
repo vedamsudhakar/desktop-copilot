@@ -22,3 +22,5 @@
 - Phase 8 (bubble, Smart Turn, conversation mode, short replies, Dec 18 2026): steps 8.1-8.3, 8.5-8.7, 8.9-8.11
   have code and unit tests (94 pass on Linux); tools/turn_test.py is the 8.4 check. The bubble (tkinter) and
   Smart Turn model download have NOT run yet: verify on Windows (README "Phase 8").
+- Talk box (Alt+V, Dec 18 2026): live transcript box, edit + Enter, 5 s pause sends, busy animation, reply shown.
+  Unit-tested on Linux (102 pass); the tkinter window and the tiny.en live model have NOT run yet on Windows.

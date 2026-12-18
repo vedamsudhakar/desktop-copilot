@@ -90,6 +90,13 @@ size_px = 72
 captions = true
 corner = "bottom-right"         # where it starts: bottom-right, bottom-left, top-right, top-left (drag to move)
 
+[popup]                         # talk box: your words appear live as you speak; edit, then Enter to send
+enabled = true
+hotkey = "<alt>+v"              # press again (or Esc) to close
+live_model = "tiny.en"          # small, fast Whisper model just for the live text (display only)
+live_interval_s = 0.7           # how often the live text updates
+live_captions_in_bubble = true  # also show the words live under the bubble when the box is closed
+
 [safety]
 kill_hotkey = "<ctrl>+<alt>+<esc>"
 deny_processes = []            # e.g. ["KeePass.exe", "1Password.exe"]
