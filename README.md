@@ -64,7 +64,7 @@ When something fails, open Claude Code in this folder and say, for example: `Rea
 - **Knowing when you've finished:** the Smart Turn model (about 8 MB, downloaded once into `data\turn\`) listens to how you speak. A short thinking pause won't cut you off; 5 s of silence always ends the command (`[turn] max_pause_ms`). Check it: `python tools\turn_test.py --record 20`.
 - **Conversation mode:** after "Hey Veda" (or the hotkey) Veda keeps listening after every reply until you say "go to sleep", "that's all" or "bye Veda". Pressing the hotkey while it listens also sends it to sleep. While awake it ignores very short or unclear speech, and Claude stays silent for talk that isn't meant for it.
 - **Questions:** when Veda asks something, just answer; it re-asks once after 15 s and the question stays open for 60 s.
-- **Short replies:** one short sentence by default; say "tell me more" or "explain" for detail. Simple commands use the faster Haiku model.
+- **Short replies:** one short sentence by default; say "tell me more" or "explain" for detail. There is no length cut-off, so "read the Notepad text aloud" reads all of it. Simple commands use the faster Haiku model.
 
 ## Settings
 

@@ -58,7 +58,6 @@ class Agent(_Strict):
     api_fast_model: str
     tool_timeout_s: float
     max_tool_steps: int
-    max_spoken_words: int
     apps: dict[str, str] = Field(default_factory=dict)
 
 

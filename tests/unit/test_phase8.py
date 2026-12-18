@@ -206,14 +206,13 @@ def test_question_listens_for_answer_without_wake_word():
 
 
 # ---- 8.5 / 8.6 short replies, 8.7 model choice ----
-def test_speech_limiter():
-    s = SpeechLimiter(10)
-    assert s.allow("Paint's open.")
-    assert s.allow("I also found two files.")
-    assert not s.allow("Here is a long explanation that goes on and on.")
-    assert s.cut and s.spoken == 7
-    q = SpeechLimiter(35)
-    assert not q.allow("(silent)") and q.silent
+def test_speech_has_no_length_limit_but_honours_silent():
+    s = SpeechLimiter()
+    long_text = "word " * 500
+    assert s.allow("Here is the text.") and s.allow(long_text) and s.allow("The end.")
+    assert s.spoken == 4 + 500 + 2
+    q = SpeechLimiter()
+    assert not q.allow("(silent)") and q.silent and not q.allow("anything after")
 
 
 def test_wants_detail_and_model_choice():

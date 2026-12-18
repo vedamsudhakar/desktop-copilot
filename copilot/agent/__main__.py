@@ -11,7 +11,7 @@ import zmq.asyncio
 
 from copilot import bus
 from copilot.agent import recipes
-from copilot.agent.brain import Brain, SentenceBuffer, SpeechLimiter, TextDelta, wants_detail, ToolCall, TurnDone, TurnError
+from copilot.agent.brain import Brain, SentenceBuffer, SpeechLimiter, TextDelta, ToolCall, TurnDone, TurnError
 from copilot.agent.memory import Memory
 from copilot.agent.runtime import DesktopClient, Runtime
 from copilot.agent.safety import SafetyPolicy
@@ -83,7 +83,7 @@ class Agent:
         mode = ("[Conversation mode: this was heard while you were listening continuously; it may not be meant "
                 "for you. If clearly not, reply exactly (silent).]") if awake else ""
         self.rt.recorder = recipes.Recorder(intent=text, app=self.rt.ctx.process)
-        speech = SpeechLimiter(settings.agent.max_spoken_words * (5 if wants_detail(text) else 1))
+        speech = SpeechLimiter()
         buf = SentenceBuffer()
         try:
             prompt = "\n".join(p for p in (summary, context, mode) if p) + f"\n\nUser: {text}"
@@ -107,9 +107,6 @@ class Agent:
             elif not final and not speech.spoken:
                 final = "Done."
             await self.say(final, final=True)
-            if speech.cut:
-                log.info("long reply", extra={"data": {"turn": turn_id, "words": speech.total_words,
-                                                       "text": speech.full_text()[:2000]}})
             rid = recipes.save_if_good(self.memory, self.rt.recorder)
             for r in similar:
                 self.memory.mark_used(r["id"])

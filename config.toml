@@ -40,7 +40,6 @@ api_model = "claude-sonnet-5-5"     # API brain (Step 6.4): full model ids
 api_fast_model = "claude-haiku-5-5"
 tool_timeout_s = 10.0
 max_tool_steps = 25
-max_spoken_words = 35            # Phase 8: Veda stops talking after this many words in one reply
 
 [agent.apps]                   # spoken name -> executable path (checked first by launch_app)
 notepad = "notepad.exe"

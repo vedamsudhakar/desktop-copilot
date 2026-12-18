@@ -85,39 +85,27 @@ SILENT = "(silent)"
 
 
 class SpeechLimiter:
-    """Step 8.6 + 8.11: speak at most max_words per turn (cut at a sentence end); "(silent)" means say nothing."""
+    """Tracks what a turn says. "(silent)" (speech not meant for Veda, Step 8.11) means say nothing.
+    There is no length limit: long replies, such as reading a document aloud, are spoken in full."""
 
-    def __init__(self, max_words: int) -> None:
-        self.max_words = max_words
+    def __init__(self) -> None:
         self.spoken = 0
-        self.total_words = 0
         self.silent = False
-        self.cut = False
-        self._all: list[str] = []
 
     def allow(self, sentence: str) -> bool:
         s = sentence.strip()
         if not s:
             return False
-        self._all.append(s)
-        n = len(s.split())
-        self.total_words += n
         if SILENT in s.casefold():
             self.silent = self.silent or self.spoken == 0
             return False
-        if self.silent or self.cut:
+        if self.silent:
             return False
-        if self.spoken and self.spoken + n > self.max_words:
-            self.cut = True
-            return False
-        self.spoken += n
+        self.spoken += len(s.split())
         return True
 
     def force(self, sentence: str) -> None:
         self.spoken += len(sentence.split())
-
-    def full_text(self) -> str:
-        return " ".join(self._all)
 
 
 _DETAIL = re.compile(r"\b(tell me more|more detail|in detail|explain|elaborate|why|how does|walk me through|go on)\b")
