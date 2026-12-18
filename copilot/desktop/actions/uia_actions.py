@@ -73,3 +73,22 @@ def read_back(node: Node) -> str | None:
         return node.control.GetValuePattern().Value if node.control is not None else None
     except Exception:
         return None
+
+
+FULL_TEXT_MAX = 200_000   # characters; enough for a long document or a book chapter
+
+
+def full_text(node: Node) -> str | None:
+    """The whole text of an edit box or document (not just what is visible, and not cut at 200 characters).
+    Tries the Value pattern, then the Text pattern. None if the element has neither, or for password fields."""
+    if node.is_password or node.control is None:
+        return None
+    c = node.control
+    for get in (lambda: c.GetValuePattern().Value, lambda: c.GetTextPattern().DocumentRange.GetText(-1)):
+        try:
+            text = get()
+        except Exception:
+            continue
+        if isinstance(text, str) and text.strip():
+            return text[:FULL_TEXT_MAX]
+    return None

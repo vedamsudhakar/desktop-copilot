@@ -97,12 +97,18 @@ class Handlers:
 
     def read_text(self, d: dict) -> dict:
         if d.get("element_id"):
-            rect = self.node(d["element_id"]).rect
+            n = self.node(d["element_id"])
+            if n.is_password:
+                raise ToolError("that is a password field; I don't read those")
+            text = self.on_uia(uia_actions.full_text, n, timeout=5)
+            if text:                      # the full document from UI Automation, not only the visible part
+                return {"text": text, "source": "uia", "chars": len(text)}
+            rect = n.rect
         elif d.get("rect"):
             rect = tuple(d["rect"])
         else:
             raise ToolError("give element_id or rect")
-        return {"text": ocr.ocr(ocr.capture(rect))}
+        return {"text": ocr.ocr(ocr.capture(rect)), "source": "ocr (visible part only)"}
 
     def wait_for(self, d: dict) -> dict:
         cond = Condition(**d["condition"])

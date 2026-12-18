@@ -49,3 +49,32 @@ def test_round_trip_and_errors():
         q.close()
         t.join(2)
         uia.shutdown()
+
+
+def test_read_text_returns_whole_document_from_uia():
+    import concurrent.futures as cf
+
+    from copilot.desktop.server import Handlers, ToolError
+    from copilot.desktop.state import ScreenStateStore
+
+    class Ctrl:
+        def GetValuePattern(self):
+            raise RuntimeError("no value pattern")
+
+        def GetTextPattern(self):
+            return type("TP", (), {"DocumentRange": type("R", (), {"GetText": lambda self, n: "line one\nline two\n" * 300})()})()
+
+    doc = node("Text editor", "Document", patterns=["Text"])
+    doc.control = Ctrl()
+    pw = node("Password", "Edit", is_password=True)
+    p = FakePlatform(windows={1: FakeWin(1, title="notes - Notepad")}, trees={1: [doc, pw]})
+    store = ScreenStateStore(p, lambda m: None, settings.monitor)
+    store.refresh()
+    h = Handlers(store, cf.ThreadPoolExecutor(1), settings.monitor, {}, read_deep=lambda hwnd: [])
+    out = h.read_text({"element_id": "e1"})
+    assert out["source"] == "uia" and out["chars"] == len("line one\nline two\n") * 300
+    try:
+        h.read_text({"element_id": "e2"})
+        raise AssertionError("password field was read")
+    except ToolError:
+        pass

@@ -77,7 +77,9 @@ TOOLS: list[ToolDef] = [
     ToolDef("look", "Screenshot of 'window' (front window), 'screen', or an element id, as an image. "
             "Use only when the element list is not enough (canvases, images, games).",
             _obj({"target": _STR}, ["target"]), "desktop", 6, read_only=True),
-    ToolDef("read_text", "OCR the text inside an element (by id) or a screen rect.",
+    ToolDef("read_text", "Read the text of an element (by id): the WHOLE text of an edit box or document, not just "
+            "the visible part (element values in the screen state are cut at 200 characters). With a rect, or for "
+            "elements without text, it reads the visible pixels with OCR.",
             _obj({"element_id": _STR, "rect": _RECT}), "desktop", 8, read_only=True),
     ToolDef("wait_for", "Wait until a condition is true on screen, up to timeout_s (max 30).",
             _obj({"condition": CONDITION, "timeout_s": {"type": "number", "minimum": 0.2, "maximum": 30}},
