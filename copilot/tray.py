@@ -29,6 +29,7 @@ class Tray:
         self.status_port, self.kill_hotkey = status_port, kill_hotkey
         self.paused = False
         self.wake_on = True
+        self.bubble_on = True
         self.icon = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run_logged, name="tray", daemon=True)
@@ -46,6 +47,10 @@ class Tray:
         self.wake_on = not self.wake_on
         self.control("ctl.wake_on" if self.wake_on else "ctl.wake_off")
         self._set("paused" if self.paused else "idle")
+
+    def _toggle_bubble(self, *_: object) -> None:
+        self.bubble_on = not self.bubble_on
+        self.control("ctl.bubble_on" if self.bubble_on else "ctl.bubble_off")
 
     def _set(self, state: str) -> None:
         if self.icon is not None:
@@ -92,6 +97,7 @@ class Tray:
             pystray.MenuItem("Stop what it's doing", lambda *_: self.kill()),
             pystray.MenuItem(lambda _: "Resume watching" if self.paused else "Pause watching", self._toggle_pause),
             pystray.MenuItem("Wake word \"Hey Veda\"", self._toggle_wake, checked=lambda _: self.wake_on),
+            pystray.MenuItem("Show bubble", self._toggle_bubble, checked=lambda _: self.bubble_on),
             pystray.MenuItem("Quit", lambda *_: self.quit_()),  # the supervisor then calls stop()
         )
         self.icon = pystray.Icon("veda", icon_image("idle"), 'Veda: idle (say "Hey Veda")', menu)

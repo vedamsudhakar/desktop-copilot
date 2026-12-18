@@ -14,7 +14,8 @@ EVENT_TYPES = frozenset({
 })
 CMD_TYPES = frozenset({"cmd.user_text", "cmd.cancel"})
 OUT_TYPES = frozenset({"out.speak", "out.status"})
-CTL_TYPES = frozenset({"ctl.stop_all", "ctl.pause_watch", "ctl.resume_watch", "ctl.wake_on", "ctl.wake_off"})
+CTL_TYPES = frozenset({"ctl.stop_all", "ctl.pause_watch", "ctl.resume_watch", "ctl.wake_on", "ctl.wake_off",
+                       "ctl.bubble_on", "ctl.bubble_off"})
 TOOL_NAMES = frozenset({
     "get_screen_state", "find_elements", "launch_app", "focus_window", "click", "set_text",
     "type_text", "press_keys", "scroll", "draw", "look", "read_text", "wait_for",
@@ -154,6 +155,7 @@ class UserText(_Model):
     text: str
     turn_id: str
     source: Literal["voice", "typed"]
+    awake: bool = False          # said in conversation mode (may not be meant for Veda)
 
 
 class Speak(_Model):

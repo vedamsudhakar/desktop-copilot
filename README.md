@@ -58,6 +58,14 @@ When something fails, open Claude Code in this folder and say, for example: `Rea
 3. Measure it (copilot stopped): `python tools\wake_test.py --record 20`, then `python tools\wake_test.py --idle 60`. Adjust `[wake] threshold` in `config.toml`; `--replay` re-scores saved clips at several thresholds.
 4. Turn it off any time from the tray menu, or set `[wake] engine = "off"`.
 
+## Phase 8: bubble, conversation mode, short replies
+
+- **Bubble:** a small animated orb in the bottom-right corner. Blue and moving with your voice while it listens, "Go on…" when you pause mid-sentence, amber while thinking, pink while working, a caption while speaking. Drag it anywhere; tray menu "Show bubble" hides it. Needs tkinter, which the python.org installer includes (keep "tcl/tk and IDLE" ticked). Preview it alone: `python -m copilot.voice.bubble --demo`.
+- **Knowing when you've finished:** the Smart Turn model (about 8 MB, downloaded once into `data\turn\`) listens to how you speak. A short thinking pause won't cut you off; 5 s of silence always ends the command (`[turn] max_pause_ms`). Check it: `python tools\turn_test.py --record 20`.
+- **Conversation mode:** after "Hey Veda" (or the hotkey) Veda keeps listening after every reply until you say "go to sleep", "that's all" or "bye Veda". Pressing the hotkey while it listens also sends it to sleep. While awake it ignores very short or unclear speech, and Claude stays silent for talk that isn't meant for it.
+- **Questions:** when Veda asks something, just answer; it re-asks once after 15 s and the question stays open for 60 s.
+- **Short replies:** one short sentence by default; say "tell me more" or "explain" for detail. Simple commands use the faster Haiku model.
+
 ## Settings
 
 Everything is in `config.toml`: ports, hotkeys, models (`[agent] brain = "claude_code"` or `"api"`), voice, and safety lists (`deny_processes`, `confirm_actions`). The API brain needs `ANTHROPIC_API_KEY` and is required before you share the app with anyone else.

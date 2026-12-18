@@ -58,6 +58,7 @@ class Agent(_Strict):
     api_fast_model: str
     tool_timeout_s: float
     max_tool_steps: int
+    max_spoken_words: int
     apps: dict[str, str] = Field(default_factory=dict)
 
 
@@ -87,6 +88,30 @@ class Wake(_Strict):
     porcupine_keyword_path: str
 
 
+class Turn(_Strict):
+    engine: str
+    model_file: str
+    min_silence_ms: int
+    complete_threshold: float
+    max_pause_ms: int
+
+
+class Conversation(_Strict):
+    enabled: bool
+    idle_timeout_s: float
+    answer_wait_s: float
+    min_words: int
+    no_speech_max: float
+    sleep_phrases: list[str]
+
+
+class Bubble(_Strict):
+    enabled: bool
+    size_px: int
+    captions: bool
+    corner: str
+
+
 class Safety(_Strict):
     kill_hotkey: str
     deny_processes: list[str]
@@ -101,6 +126,9 @@ class Settings(_Strict):
     agent: Agent
     voice: Voice
     wake: Wake
+    turn: Turn
+    conversation: Conversation
+    bubble: Bubble
     safety: Safety
 
 

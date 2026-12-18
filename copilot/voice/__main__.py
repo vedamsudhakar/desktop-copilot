@@ -23,6 +23,8 @@ def main() -> None:
     from copilot.voice.stt import Stt
     from copilot.voice.tts import Player, Tts
     from copilot.voice.vad import SileroVad
+    from copilot.voice.bubble import Bubble
+    from copilot.voice.turn import make_turn_model
     from copilot.voice.wake import make_detector
 
     # Beat before loading: the models can take longer than the supervisor's heartbeat limit.
@@ -52,15 +54,23 @@ def main() -> None:
         except Exception:
             pass
 
-    loop = VoiceLoop(mic=mic, vad_prob=vad.prob, vad_reset=vad.reset, transcribe=stt.transcribe, synth=tts.synth,
-                     player=player, send=send, cfg=V, log=log, beep=beep, wake=wake, wake_cfg=settings.wake)
+    B = settings.bubble
+    bubble = Bubble(B.size_px, B.captions, B.corner, ROOT / "data" / "bubble.json").start() if B.enabled else None
+    loop = VoiceLoop(mic=mic, vad_prob=vad.prob, vad_reset=vad.reset, transcribe=stt.transcribe_detail,
+                     synth=tts.synth, player=player, send=send, cfg=V, log=log, beep=beep, wake=wake,
+                     wake_cfg=settings.wake, conv_cfg=settings.conversation, ui=bubble)
+    loop.set_turn_model(make_turn_model(settings.turn, ROOT, loop.transcribe_cached, log), settings.turn)
 
     def speech_listener() -> None:
-        s = bus.sub(settings.ports.agent_pub, ("out.speak",))
+        s = bus.sub(settings.ports.agent_pub, ("out.",))
         ctl = bus.sub(settings.ports.control_pub, ("ctl.",))
         while True:
             try:
-                loop.speak(bus.recv(s, 0.2).data)
+                m = bus.recv(s, 0.2)
+                if m.type == "out.speak":
+                    loop.speak(m.data)
+                elif m.type == "out.status":
+                    loop.agent_status(m.data.get("state", "idle"))
             except (bus.BusTimeout, bus.BadMessage):
                 pass
             try:
@@ -69,6 +79,8 @@ def main() -> None:
                     loop.cut_speech()
                 elif t in ("ctl.wake_on", "ctl.wake_off"):
                     loop.set_wake(t == "ctl.wake_on")
+                elif t in ("ctl.bubble_on", "ctl.bubble_off") and bubble is not None:
+                    bubble.show() if t == "ctl.bubble_on" else bubble.hide()
             except (bus.BusTimeout, bus.BadMessage):
                 pass
 
@@ -82,6 +94,8 @@ def main() -> None:
         pass
     finally:
         loop.stop()
+        if bubble is not None:
+            bubble.close()
         keys.stop()
         mic.stop()
         hb.stop()

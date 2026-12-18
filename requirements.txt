@@ -31,3 +31,5 @@ pillow>=10.0
 # Phase 7 (wake word "Hey Veda"). On Windows openWakeWord uses onnxruntime (comes with piper-tts).
 openwakeword>=0.6
 # Optional backup engine, only if [wake] engine = "porcupine":  pip install pvporcupine>=3.0
+# Phase 8 (Smart Turn end-of-turn model, bubble uses tkinter from the standard library)
+onnxruntime>=1.17

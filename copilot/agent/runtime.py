@@ -52,11 +52,13 @@ class ToolOutput:
 
 class Runtime:
     def __init__(self, desktop: DesktopClient, safety: SafetyPolicy,
-                 say: Callable[[str, bool], Awaitable[None]], confirm_timeout_s: float = 10.0) -> None:
+                 say: Callable[[str, bool], Awaitable[None]], confirm_timeout_s: float = 60.0,
+                 answer_wait_s: float = 15.0) -> None:
         self.desktop = desktop
         self.safety = safety
         self.say = say                          # say(text, listen_after)
         self.confirm_timeout_s = confirm_timeout_s
+        self.answer_wait_s = answer_wait_s
         self.ctx = ScreenContext()
         self.recorder: Recorder | None = None
         self._answer: asyncio.Future[str] | None = None
@@ -75,23 +77,34 @@ class Runtime:
         return False
 
     async def confirm(self, question: str, grant: bool = True) -> str:
-        """Ask out loud. grant=True (the model's own confirm) lets the next risky action through unasked."""
+        """Ask out loud and keep the question open for confirm_timeout_s (default 60 s); after answer_wait_s of
+        silence it asks once more, shorter. A plain "yes" works the whole time, no wake word needed.
+        grant=True (the model's own confirm) lets the next risky action through unasked."""
         loop = asyncio.get_running_loop()
-        for attempt in range(2):
+        deadline = loop.time() + self.confirm_timeout_s
+        prompts = [question, "Yes or no?"]
+        asked = 0
+        while True:
             self._answer = loop.create_future()
-            await self.say(question if attempt == 0 else "Sorry, yes or no?", True)
+            if asked < len(prompts):
+                await self.say(prompts[asked], True)
+                asked += 1
+            wait = min(self.answer_wait_s if asked < len(prompts) else 1e9, deadline - loop.time())
             try:
-                text = await asyncio.wait_for(self._answer, self.confirm_timeout_s)
+                text = await asyncio.wait_for(self._answer, max(0.1, wait))
             except asyncio.TimeoutError:
+                if loop.time() < deadline - 0.05:
+                    continue                    # re-ask once, then keep the question open quietly
+                await self.say("Okay, I won't.", False)
                 return "timeout"
             finally:
                 self._answer = None
             ans = parse_answer(text)
-            if ans != "unclear":
-                if ans == "yes" and grant:
-                    self.safety.grant()
-                return ans
-        return "no"
+            if ans == "unclear" and asked < len(prompts):
+                continue
+            if ans == "yes" and grant:
+                self.safety.grant()
+            return ans if ans != "unclear" else "no"
 
     # ---- screen summary for each turn ----
     async def screen_summary(self) -> str:

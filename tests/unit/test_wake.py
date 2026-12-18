@@ -78,25 +78,26 @@ def frames(n):
 
 def test_wake_starts_listening_and_sends_clean_command():
     # 5 frames of 512 -> 2 chunks; the 2nd chunk scores 0.9
-    loop, sent = make([0.1, 0.9], [0.9] * 10 + [0.0] * 25)
+    loop, sent = make([0.1, 0.9], [0.9] * 10 + [0.0] * 40)
     for f in frames(5):
         loop.step(f)
     assert loop.state == "listening" and loop.woke
     assert loop.ep.no_speech_timeout_s == settings.wake.command_wait_s
-    for f in frames(35):
+    for f in frames(50):
         loop.step(f)
-    assert sent[-1] == ("cmd.user_text", {"text": "open paint", "turn_id": sent[-1][1]["turn_id"], "source": "voice"})
+    assert sent[-1] == ("cmd.user_text", {"text": "open paint", "turn_id": sent[-1][1]["turn_id"], "source": "voice",
+                                          "awake": False})
     assert not loop.woke
 
 
 def test_only_wake_word_waits_for_command_once():
-    loop, sent = make([0.9], [0.9] * 10 + [0.0] * 25 + [0.9] * 10 + [0.0] * 25, transcript="Hey Veda")
+    loop, sent = make([0.9], [0.9] * 10 + [0.0] * 40 + [0.9] * 10 + [0.0] * 40, transcript="Hey Veda")
     for f in frames(3):
         loop.step(f)
-    for f in frames(35):
+    for f in frames(50):
         loop.step(f)
     assert loop.state == "listening" and not sent      # heard only "Hey Veda": listens again
-    for f in frames(35):
+    for f in frames(50):
         loop.step(f)
     assert loop.state == "idle" and not sent           # still nothing: gives up, sends nothing
 

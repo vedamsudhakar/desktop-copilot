@@ -19,3 +19,6 @@
 - Changes from the original spec are listed in docs/PLAN.md, section "Implementation notes".
 - Phase 7 (wake word "Hey Veda", Dec 17 2026): steps 7.1-7.3, 7.5 tool and 7.6 have code and unit tests.
   Step 7.4 (training hey_veda.onnx in Colab) is for the user; until then the stand-in "Hey Jarvis" is used.
+- Phase 8 (bubble, Smart Turn, conversation mode, short replies, Dec 18 2026): steps 8.1-8.3, 8.5-8.7, 8.9-8.11
+  have code and unit tests (94 pass on Linux); tools/turn_test.py is the 8.4 check. The bubble (tkinter) and
+  Smart Turn model download have NOT run yet: verify on Windows (README "Phase 8").

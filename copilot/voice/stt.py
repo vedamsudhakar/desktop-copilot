@@ -16,12 +16,18 @@ class Stt:
 
     def transcribe(self, audio: np.ndarray) -> str:
         """audio: float32 mono 16 kHz. Returns the text, or "" for silence/noise."""
+        return self.transcribe_detail(audio)[0]
+
+    def transcribe_detail(self, audio: np.ndarray) -> tuple[str, float]:
+        """(text, highest no-speech probability among the segments). Used by conversation mode (Step 8.11)."""
         if audio.size < 16000 * 0.3:
-            return ""
+            return "", 1.0
         segments, _ = self.model.transcribe(audio.astype(np.float32), language=self.language, beam_size=1,
                                             vad_filter=False, condition_on_previous_text=False,
                                             without_timestamps=True)
-        return clean(" ".join(s.text for s in segments))
+        segs = list(segments)
+        no_speech = max((s.no_speech_prob for s in segs), default=1.0)
+        return clean(" ".join(s.text for s in segs)), float(no_speech)
 
 
 HALLUCINATIONS = {"thank you.", "thanks for watching!", "thank you for watching.", "you", ".", "bye."}

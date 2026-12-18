@@ -13,7 +13,7 @@ from typing import Any, AsyncIterator
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, ResultMessage, StreamEvent,
                               ToolUseBlock)
 
-from copilot.agent.brain import BrainEvent, TextDelta, ToolCall, TurnDone, TurnError
+from copilot.agent.brain import BrainEvent, TextDelta, ToolCall, TurnDone, TurnError, choose_model
 from copilot.agent.runtime import Runtime
 from copilot.agent.tools import ALLOWED, SERVER_NAME, build_server
 from copilot.config import ROOT
@@ -25,8 +25,11 @@ BUILTINS_OFF = ["Bash", "Write", "Edit", "Read", "Glob", "Grep", "WebFetch", "We
 
 
 class ClaudeCodeBrain:
-    def __init__(self, rt: Runtime, system_prompt: str, model: str, workdir: Path | None = None) -> None:
+    def __init__(self, rt: Runtime, system_prompt: str, model: str, fast_model: str | None = None,
+                 workdir: Path | None = None) -> None:
         self.rt = rt
+        self.model, self.fast_model = model, fast_model or model
+        self.current_model = model
         wd = workdir or (ROOT / "data" / "agent-session")
         wd.mkdir(parents=True, exist_ok=True)
         self.options = ClaudeAgentOptions(
@@ -46,6 +49,7 @@ class ClaudeCodeBrain:
     async def start(self) -> None:
         self.client = ClaudeSDKClient(options=self.options)
         await self.client.connect()
+        self.current_model = self.model
         log.info("claude code session connected")
 
     async def turn(self, text: str, turn_id: str) -> AsyncIterator[BrainEvent]:
@@ -55,6 +59,11 @@ class ClaudeCodeBrain:
         t0 = time.monotonic()
         first = True
         try:
+            want = choose_model(text.rsplit("User:", 1)[-1].strip(), self.fast_model, self.model)
+            if want != self.current_model:
+                await self.client.set_model(want)          # Step 8.7: fast model for simple commands
+                self.current_model = want
+            log.info("model", extra={"data": {"turn": turn_id, "model": want}})
             await self.client.query(text)
             async for msg in self.client.receive_response():
                 if isinstance(msg, StreamEvent):

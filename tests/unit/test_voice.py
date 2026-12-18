@@ -86,11 +86,11 @@ def make_loop(probs):
 
 
 def test_hotkey_listen_transcribe_send():
-    loop, sent = make_loop([0.9] * 10 + [0.0] * 25)
+    loop, sent = make_loop([0.9] * 10 + [0.0] * 40)
     loop.hotkey()
     loop.handle_events()
     assert loop.state == "listening"
-    for _ in range(35):
+    for _ in range(50):
         loop.step(np.zeros(512, np.float32))
     assert loop.state == "idle"
     assert sent[-1][0] == "cmd.user_text" and sent[-1][1]["text"] == "open paint" and sent[-1][1]["source"] == "voice"

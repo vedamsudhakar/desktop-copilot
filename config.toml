@@ -40,6 +40,7 @@ api_model = "claude-sonnet-5-5"     # API brain (Step 6.4): full model ids
 api_fast_model = "claude-haiku-5-5"
 tool_timeout_s = 10.0
 max_tool_steps = 25
+max_spoken_words = 35            # Phase 8: Veda stops talking after this many words in one reply
 
 [agent.apps]                   # spoken name -> executable path (checked first by launch_app)
 notepad = "notepad.exe"
@@ -50,8 +51,8 @@ talk_hotkey = "<ctrl>+<alt>+<space>"
 sample_rate = 16000
 frame_ms = 32
 preroll_s = 0.5
-end_silence_ms = 600
-max_utterance_s = 15
+end_silence_ms = 1000           # used only when [turn] engine = "silence" (or Smart Turn can't load)
+max_utterance_s = 60            # longest single command
 stt_model = "small.en"
 stt_device = "cpu"             # "cpu", "cuda" (NVIDIA GPU, use stt_model = "medium.en") or "auto"
 stt_compute_type = "int8"
@@ -69,8 +70,29 @@ refractory_s = 2.0              # ignore new wake-ups for this long after one
 command_wait_s = 5.0            # after "Hey Veda", wait this long for the command
 porcupine_keyword_path = "data/wake/hey_veda_windows.ppn"   # engine = "porcupine"; key in PICOVOICE_ACCESS_KEY
 
+[turn]                          # Phase 8: knowing when you've finished speaking
+engine = "smart_turn"           # "smart_turn" (listens to how you speak) or "silence" (fixed pause)
+model_file = "smart-turn-v3.2-cpu.onnx"   # downloaded once into data/turn/ from huggingface.co/pipecat-ai/smart-turn-v3
+min_silence_ms = 300            # after this much quiet, ask "has he finished?"
+complete_threshold = 0.5        # how sure the model must be that you've finished
+max_pause_ms = 5000             # safety limit: this much silence always ends the command
+
+[conversation]                  # Phase 8: stay awake after "Hey Veda"
+enabled = true
+idle_timeout_s = 0              # 0 = stay awake until you say "go to sleep"; e.g. 300 to doze off after 5 quiet minutes
+answer_wait_s = 15              # when Veda asks a question, wait this long before asking once more
+min_words = 2                   # while awake, ignore shorter speech (except yes / no / stop ...)
+no_speech_max = 0.6             # while awake, ignore speech Whisper thinks is probably not speech
+sleep_phrases = ["go to sleep", "sleep", "that's all", "that is all", "stop listening", "bye veda", "goodbye veda", "thank you that's all", "thanks that's all"]
+
+[bubble]                        # Phase 8: animated bubble on screen
+enabled = true
+size_px = 72
+captions = true
+corner = "bottom-right"         # where it starts: bottom-right, bottom-left, top-right, top-left (drag to move)
+
 [safety]
 kill_hotkey = "<ctrl>+<alt>+<esc>"
 deny_processes = []            # e.g. ["KeePass.exe", "1Password.exe"]
 confirm_actions = ["send", "delete", "purchase", "submit_form", "close_unsaved", "run_command"]
-confirm_timeout_s = 10
+confirm_timeout_s = 60          # a question stays open this long; "yes" works without "Hey Veda"
